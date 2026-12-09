@@ -6,16 +6,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GSB2 Hub Calendar</title>
 <style>
-:root{--link:#1d5d96;--ink:#333;--mut:#666;--line:#ddd;--day:#f9b2a1;--nav:#f7f8fb;--hi:#ecd6bd;--peach:#fde6c8;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+:root{--gs:#1e69ee;--gsnavy:#0a133c;--link:#184897;--ink:#333;--mut:#666;--line:#ddd;--day:#f9b2a1;--nav:#f7f8fb;--hi:#ecd6bd;--peach:#fde6c8;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 html{color-scheme:light}
 body{margin:0;background:#fff;color:var(--ink);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:17px;line-height:1.6}
 a{color:var(--link)}
 .wrap{max-width:1060px;margin:0 auto;padding:0 16px}
-nav.top{background:var(--nav);border-bottom:3px solid #999;box-shadow:0 2px 3px rgba(0,0,0,.25)}
+nav.top{background:var(--nav);border-top:4px solid var(--gs);border-bottom:3px solid var(--gsnavy);box-shadow:0 2px 3px rgba(0,0,0,.25)}
 nav.top ul{list-style:none;margin:0 auto;padding:10px 16px;display:flex;gap:26px;max-width:1060px}
 nav.top a{color:var(--link);text-decoration:none;border-bottom:1px solid #cbd6e2;font-size:18px}
-h1{font-weight:400;font-size:40px;color:#555;margin:26px 0 12px;line-height:1.2}
+h1{font-weight:400;font-size:40px;color:#555;margin:4px 0 12px;line-height:1.2}
+.eyebrow{margin:24px 0 0;font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gsnavy);display:flex;align-items:center;gap:8px}
+.eyebrow i{display:inline-flex;gap:3px}.eyebrow i b{width:7px;height:7px;border-radius:50%;background:var(--gs)}.eyebrow i b:nth-child(2){background:#3d7ce1}.eyebrow i b:nth-child(3){background:var(--gsnavy)}
 .intro{display:flex;gap:24px;align-items:flex-start;justify-content:space-between}
 .intro p{margin:0;color:#555;font-size:17px;max-width:940px}
 .logo{flex:none;width:80px;height:80px}
@@ -29,7 +31,7 @@ h1{font-weight:400;font-size:40px;color:#555;margin:26px 0 12px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .fchip{font:inherit;font-size:15px;color:#333;background:#fff;border:1px solid #ccc;border-radius:16px;padding:3px 10px;cursor:pointer;min-height:32px}
 .fchip small{color:#777;margin-left:4px}
-.fchip[aria-pressed=true]{background:var(--link);border-color:var(--link);color:#fff}
+.fchip[aria-pressed=true]{background:var(--gs);border-color:var(--gs);color:#fff}
 .fchip[aria-pressed=true] small{color:#dce8f5}
 .ffoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:15px;color:#555}
 .ffoot label{display:flex;gap:6px;align-items:center;cursor:pointer}
@@ -55,7 +57,7 @@ h1{font-weight:400;font-size:40px;color:#555;margin:26px 0 12px;line-height:1.2}
 .t-who{color:#555;background:#f2f2f2;border-color:#999}
 .t-warn{color:#b3261e;background:#fdecea;border-color:#d9534f}
 .empty{padding:30px 14px;color:#666;border:1px solid var(--line)}
-.dates{position:fixed;right:32px;bottom:18px;background:var(--link);color:#fff;border:0;border-radius:28px;padding:12px 20px;font:inherit;font-weight:700;font-size:17px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;z-index:5}
+.dates{position:fixed;right:32px;bottom:18px;background:var(--gs);color:#fff;border:0;border-radius:28px;padding:12px 20px;font:inherit;font-weight:700;font-size:17px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;z-index:5}
 .dmenu{position:fixed;right:32px;bottom:76px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:6px;z-index:6;min-width:200px}
 .dmenu button{display:block;width:100%;text-align:left;font:inherit;font-size:16px;background:none;border:0;padding:8px 12px;cursor:pointer;border-radius:4px}
 .dmenu button:hover{background:#f1f4f8}
@@ -106,7 +108,7 @@ form.mf label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}
 form.mf input,form.mf select,form.mf textarea{width:100%;font:inherit;font-size:16px;min-height:42px;padding:7px 10px;border:1px solid #bbb;border-radius:3px}
 form.mf textarea{min-height:70px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.go{margin-top:16px;width:100%;min-height:48px;font:inherit;font-weight:700;background:#222;color:#fff;border:0;border-radius:3px;cursor:pointer}
+.go{margin-top:16px;width:100%;min-height:48px;font:inherit;font-weight:700;background:var(--gsnavy);color:#fff;border:0;border-radius:3px;cursor:pointer}
 .msg{font-size:14px;margin-top:8px;min-height:1.3em}
 .msg.bad{color:#b3261e}
 @media(max-width:640px){h1{font-size:32px}.logo{width:60px;height:60px}.ev{grid-template-columns:70px 20px minmax(0,1fr);padding:10px}.sec{grid-template-columns:minmax(0,1fr)}.dates{right:14px}.dmenu{right:14px}}
@@ -116,10 +118,11 @@ form.mf textarea{min-height:70px}
 <nav class="top" aria-label="Site"><ul><li><a href="#top">Home</a></li><li><a href="#" data-open="sub">Subscribe</a></li><li><a href="#about">About</a></li><li><a href="#" data-open="add">Add an event</a></li></ul></nav>
 
 <main class="wrap" id="top">
+  <p class="eyebrow"><i aria-hidden="true"><b></b><b></b><b></b></i>Global Shapers Community</p>
   <h1>Bengaluru II Hub</h1>
   <div class="intro">
     <p>Every hub meeting, project call and Global Shapers event in one place, for members of the Global Shapers Bengaluru II hub. All times are India time.</p>
-    <svg class="logo" viewBox="0 0 80 80" role="img" aria-label="GSB2 calendar logo"><rect x="4" y="12" width="72" height="64" fill="none" stroke="#000" stroke-width="6"/><rect x="4" y="12" width="72" height="14" fill="#000"/><rect x="16" y="2" width="7" height="16" fill="#000"/><rect x="57" y="2" width="7" height="16" fill="#000"/><text x="40" y="62" text-anchor="middle" font-family="Impact,'Arial Narrow Bold',Arial,sans-serif" font-weight="900" font-size="25" fill="#000">GSB2</text></svg>
+    <svg class="logo" viewBox="0 0 80 80" role="img" aria-label="GSB2 calendar logo"><rect x="4" y="12" width="72" height="64" fill="none" stroke="#0a133c" stroke-width="6"/><rect x="4" y="12" width="72" height="14" fill="#1e69ee"/><rect x="16" y="2" width="7" height="16" fill="#0a133c"/><rect x="57" y="2" width="7" height="16" fill="#0a133c"/><text x="40" y="62" text-anchor="middle" font-family="Impact,'Arial Narrow Bold',Arial,sans-serif" font-weight="900" font-size="25" fill="#0a133c">GSB2</text></svg>
   </div>
 
   <div class="btns">
@@ -133,7 +136,7 @@ form.mf textarea{min-height:70px}
 
   <footer id="about">
     <p>Last updated: <span id="upd"></span> · <span id="tot"></span> upcoming events · Layout based on <a href="https://blr.today/" target="_blank" rel="noopener">blr.today</a>, which is open source.</p>
-    <p>This page is for hub members. Please share the link only within the hub.</p>
+    <p>This page is for hub members. Please share the link only within the hub. The hub is part of the Global Shapers Community, an initiative of the World Economic Forum.</p>
     <details>
       <summary>For organisers: how this runs and how to hand it over</summary>
       <ul>
@@ -240,11 +243,39 @@ function openSub(){
  document.querySelector(".mhead button").focus();
 }
 function openAdd(){
- $("layer").innerHTML=`<div class="scrim" data-close></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="at"><div class="mhead"><span id="at">Add an event</span><button data-close aria-label="Close">×</button></div>
- <p class="mnote">Any hub member can add an event. It goes straight onto the hub calendar and shows up here, and in everyone's subscribed calendars, within about an hour.</p>
- ${CFG.form?`<div style="padding:0 20px 20px"><a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(CFG.form)}" target="_blank" rel="noopener">Open the event form</a></div>`:`<p class="mnote"><strong>The form isn't switched on yet.</strong> Ask a hub lead to add your event for now.</p>`}
- </div>`;
+ const intro=`<p class="mnote">Any hub member can add an event. It goes straight onto the hub calendar and shows up here, and in everyone's subscribed calendars, within about 30 minutes.</p>`;
+ const body=CFG.add?`<form class="mf" id="addf" novalidate>
+  <label for="f-pass">Hub passcode</label><input id="f-pass" name="passcode" type="password" autocomplete="off" required>
+  <label for="f-title">What is the event?</label><input id="f-title" name="title" maxlength="120" placeholder="e.g. Hub social at Cubbon Park" required>
+  <label for="f-date">Date</label><input id="f-date" name="date" type="date" required>
+  <div class="two"><div><label for="f-start">Starts</label><input id="f-start" name="start" type="time" required></div><div><label for="f-end">Ends</label><input id="f-end" name="end" type="time" required></div></div>
+  <label for="f-format">Format</label><select id="f-format" name="format"><option>In person</option><option>Online</option></select>
+  <label for="f-where">Where</label><input id="f-where" name="where" maxlength="200" placeholder="Venue, or Online">
+  <label for="f-details">Details</label><textarea id="f-details" name="details" maxlength="1500" placeholder="Who it's for, what to bring, how to RSVP. Please leave out meeting links."></textarea>
+  <label for="f-name">Your name</label><input id="f-name" name="name" maxlength="80" required>
+  <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
+  <button class="go" type="submit" id="f-go">Add to the hub calendar</button>
+  <p class="msg" id="f-msg" role="status" aria-live="polite"></p>
+ </form>`
+ :CFG.form?`<div style="padding:0 20px 20px"><a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(CFG.form)}" target="_blank" rel="noopener">Open the event form</a></div>`
+ :`<p class="mnote"><strong>The form isn't switched on yet.</strong> Ask a hub lead to add your event for now.</p>`;
+ $("layer").innerHTML=`<div class="scrim" data-close></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="at"><div class="mhead"><span id="at">Add an event</span><button data-close aria-label="Close">×</button></div>${intro}${body}</div>`;
  document.querySelector(".mhead button").focus();
+ const f=$("addf");if(!f)return;
+ f.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const m=$("f-msg"),go=$("f-go"),d=Object.fromEntries(new FormData(f));
+  const say=(t,bad)=>{m.textContent=t;m.className="msg"+(bad?" bad":"")};
+  const miss=["passcode","title","date","start","end","name"].find(k=>!String(d[k]||"").trim());
+  if(miss){say("Please fill in "+f.querySelector(`[name=${miss}]`).labels[0].textContent.toLowerCase()+".",true);f.querySelector(`[name=${miss}]`).focus();return}
+  go.disabled=true;say("Adding...");
+  try{
+   const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify(d)}).then(x=>x.json());
+   if(r.ok){f.querySelectorAll("input:not([name=passcode]):not([name=name]),textarea").forEach(i=>i.value="");say("Added. It shows on this page within about 30 minutes.");}
+   else say({passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
+  }catch(err){say("Couldn't reach the hub calendar. Check your connection and try again.",true)}
+  go.disabled=false;
+ });
 }
 
 document.addEventListener("click",e=>{

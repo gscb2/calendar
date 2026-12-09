@@ -120,7 +120,7 @@ form.mf textarea{min-height:70px}
   <p class="eyebrow"><i aria-hidden="true"><b></b><b></b><b></b></i>Global Shapers Community</p>
   <h1>Bengaluru II Hub</h1>
   <div class="intro">
-    <p>Every hub meeting, project call and Global Shapers event in one place, for members of the Global Shapers Bengaluru II hub. All times are India time.</p>
+    <p>Every hub meeting, project call, and Global Shapers event in one place, for members of the Global Shapers Bengaluru II Hub. All times are India time.</p>
     <svg class="logo" viewBox="0 0 80 80" role="img" aria-label="GSB2 calendar logo"><rect x="4" y="12" width="72" height="64" fill="none" stroke="#0a133c" stroke-width="6"/><rect x="4" y="12" width="72" height="14" fill="#1e69ee"/><rect x="16" y="2" width="7" height="16" fill="#0a133c"/><rect x="57" y="2" width="7" height="16" fill="#0a133c"/><text x="40" y="62" text-anchor="middle" font-family="Impact,'Arial Narrow Bold',Arial,sans-serif" font-weight="900" font-size="25" fill="#0a133c">GSB2</text></svg>
   </div>
 
@@ -189,14 +189,19 @@ const tagHtml=ev=>tagsOf(ev).map(([c,l])=>`<span class="tag ${c}">${esc(l)}</spa
 
 function renderList(){
  const list=shown();let out="",cur="";
- list.forEach(ev=>{if(ev.d!==cur){if(cur)out+="</ul>";cur=ev.d;const dt=parse(ev.d);out+=`<h2 class="dayh" id="d-${ev.d}">${MON[dt.getMonth()]} ${dt.getDate()}, ${dt.getFullYear()} (${DAY[dt.getDay()]})</h2><ul class="day" role="list" style="list-style:none;padding:0">`}
-  out+=`<li class="ev${openId===ev.id?" sel":""}" data-id="${esc(ev.id)}"><div class="tm">${ev.s?`<span>${t12(ev.s)}</span>`:`<span>all-day</span>`}</div><i class="dot" style="background:${DOT[ev.k]}"></i><button class="tt" data-id="${esc(ev.id)}">${esc(ev.t)}</button><div class="tags">${tagHtml(ev)}</div></li>`});
+ // A multi-day event (e.g. a three-day retreat) gets a row on every day it covers.
+ const rows=[];list.forEach(ev=>{if(!ev.d2||ev.d2<=ev.d){rows.push({ev,day:ev.d});return}
+  const n=Math.round((parse(ev.d2)-parse(ev.d))/864e5)+1;
+  for(let i=0;i<n;i++){const x=parse(ev.d);x.setDate(x.getDate()+i);const day=`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;if(past||day>=today)rows.push({ev,day,i,n})}});
+ rows.sort((a,b)=>(a.day+(a.i?"":a.ev.s||"")).localeCompare(b.day+(b.i?"":b.ev.s||"")));
+ rows.forEach(({ev,day,i,n})=>{if(day!==cur){if(cur)out+="</ul>";cur=day;const dt=parse(day);out+=`<h2 class="dayh" id="d-${day}">${MON[dt.getMonth()]} ${dt.getDate()}, ${dt.getFullYear()} (${DAY[dt.getDay()]})</h2><ul class="day" role="list" style="list-style:none;padding:0">`}
+  out+=`<li class="ev${openId===ev.id?" sel":""}" data-id="${esc(ev.id)}"><div class="tm">${ev.s&&!i?`<span>${t12(ev.s)}</span>`:`<span>all-day</span>`}</div><i class="dot" style="background:${DOT[ev.k]}"></i><button class="tt" data-id="${esc(ev.id)}">${esc(ev.t)}</button><div class="tags">${tagHtml(ev)}${n?`<span class="tag t-who">DAY ${i+1} OF ${n}</span>`:""}</div></li>`});
  if(cur)out+="</ul>";
  $("list").innerHTML=out||`<p class="empty">No events match these filters.</p>`;
  $("fcount").textContent=`· ${list.length} events`;
  $("tot").textContent=all().filter(ev=>(ev.d2||ev.d)>=today).length;
- const months=[...new Set(list.map(ev=>ev.d.slice(0,7)))];
- $("dmenu").innerHTML=months.map(m=>{const[y,mo]=m.split("-").map(Number);const first=list.find(ev=>ev.d.startsWith(m)).d;return `<button role="menuitem" data-go="${first}">${MON[mo-1]} ${y}</button>`}).join("")||`<p style="margin:8px 12px;color:#666">No dates</p>`;
+ const months=[...new Set(rows.map(r=>r.day.slice(0,7)))];
+ $("dmenu").innerHTML=months.map(m=>{const[y,mo]=m.split("-").map(Number);const first=rows.find(r=>r.day.startsWith(m)).day;return `<button role="menuitem" data-go="${first}">${MON[mo-1]} ${y}</button>`}).join("")||`<p style="margin:8px 12px;color:#666">No dates</p>`;
 }
 function renderFilter(){
  const up=upcoming();const cnt=(key,v)=>up.filter(ev=>ev[key]===v).length;

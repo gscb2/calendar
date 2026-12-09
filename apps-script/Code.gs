@@ -54,13 +54,13 @@ function setup() {
     form = FormApp.openById(existing);
   } else {
     form = FormApp.create('GSB2 hub: add an event');
-    form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page and in members\' subscribed calendars within about 30 minutes. Times are India time. Please leave out meeting links; share those in your own invite.');
+    form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page and in members\' subscribed calendars within about 30 minutes. Times are India time.');
     form.setCollectEmail(false);
     form.setLimitOneResponsePerUser(false);
     form.addTextItem().setTitle(Q.title).setHelpText('e.g. Hub social at Cubbon Park').setRequired(true);
     form.addDateItem().setTitle(Q.date).setRequired(true);
     form.addTimeItem().setTitle(Q.start).setRequired(true);
-    form.addTimeItem().setTitle(Q.end).setRequired(true);
+    form.addTimeItem().setTitle(Q.end);
     form.addMultipleChoiceItem().setTitle(Q.format).setChoiceValues(['In person', 'Online']).setRequired(true);
     form.addTextItem().setTitle(Q.where).setHelpText('Venue, or Online');
     form.addParagraphTextItem().setTitle(Q.details).setHelpText('Who it\'s for, what to bring, how to RSVP');
@@ -68,6 +68,7 @@ function setup() {
     props.setProperty('FORM_ID', form.getId());
   }
   form.setConfirmationMessage(CONFIRMATION);
+  form.getItems().filter(i => i.getTitle() === Q.end).forEach(i => i.asTimeItem().setRequired(false)); // end time is optional
   if (!form.getItems().some(i => i.getTitle() === Q.passcode)) {
     const item = form.addTextItem().setTitle(Q.passcode)
       .setHelpText('Ask a hub lead for it. Events without the right passcode are not added.').setRequired(true);
@@ -109,7 +110,7 @@ function doPost(e) {
     if (d.website) result = { ok: true };   // hidden field only bots fill in: pretend it worked
     else result = addEvent_({
       passcode: d.passcode, title: d.title, date: d.date, start: d.start, end: d.end,
-      online: d.format === 'Online', where: d.where, details: d.details, name: d.name,
+      online: d.format === 'Online', where: d.where, link: d.link, details: d.details, name: d.name,
     });
   } catch (err) {
     result = { ok: false, error: 'bad_request' };
@@ -141,17 +142,19 @@ function addEvent_(a) {
   const end = String(a.end || '');
   const online = !!a.online;
   const where = String(a.where || '').trim().slice(0, 200) || (online ? 'Online' : 'To be confirmed');
-  const details = stripLinks_(String(a.details || '').trim()).slice(0, 1500);
+  const details = String(a.details || '').trim().slice(0, 1500);
+  const link = String(a.link || '').trim();
+  if (link && (link.length > 300 || !/^https:\/\/[^\s<>"]+$/i.test(link))) return { ok: false, error: 'link' };
   const name = String(a.name || '').trim().slice(0, 80) || 'A hub member';
-  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(start) || !/^\d{1,2}:\d{2}$/.test(end)) {
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(start) || (end && !/^\d{1,2}:\d{2}$/.test(end))) {
     return { ok: false, error: 'fields' };
   }
 
   const startAt = Utilities.parseDate(date + ' ' + start, TIME_ZONE, 'yyyy-MM-dd H:mm');
-  let endAt = Utilities.parseDate(date + ' ' + end, TIME_ZONE, 'yyyy-MM-dd H:mm');
-  if (endAt <= startAt) endAt = new Date(startAt.getTime() + 60 * 60 * 1000); // end before start: assume one hour
+  let endAt = end ? Utilities.parseDate(date + ' ' + end, TIME_ZONE, 'yyyy-MM-dd H:mm') : startAt;
+  if (endAt <= startAt) endAt = new Date(startAt.getTime() + 60 * 60 * 1000); // no end, or end before start: one hour
 
-  const description = ['Type: Member', 'Added by: ' + name, '', details].join('\n').trim();
+  const description = ['Type: Member', 'Added by: ' + name].concat(link ? ['Meeting link: ' + link] : [], ['', details]).join('\n').trim();
   CalendarApp.getCalendarById(CALENDAR_ID).createEvent(title, startAt, endAt, {
     location: online && !/online/i.test(where) ? 'Online, ' + where : where,
     description: description,
@@ -159,7 +162,3 @@ function addEvent_(a) {
   return { ok: true };
 }
 
-// Meeting links stay out of the shared calendar: the page and the feed can be read by anyone with their links.
-function stripLinks_(text) {
-  return text.replace(/(https?:\/\/)?([\w-]+\.)*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com)\S*/gi, '').trim();
-}

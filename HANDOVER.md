@@ -38,7 +38,7 @@ Anything else people should know.
 - **Location:** "Online" marks an event as online. Anything else counts as in person.
 - **Meeting links:** never put Google Meet, Zoom or Teams links in this calendar. The build strips them anyway, but keep them in the private invites.
 - **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically.
-- **Edits from the site:** each upcoming event has an Edit this event link. With the hub passcode, a member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line. For a repeating event, only that one date changes. Events that have ended can't be edited from the site.
+- **Edits from the site:** each upcoming event has an Edit this event link. With the hub passcode, a member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line. For a repeating event, the form asks whether to change only that date (the default) or all dates. All dates changes the whole series, past and future dates included, and keeps its days. Changing the time of day for all dates needs the Google Calendar API added to the script (Services, +, Google Calendar API, Add); without it the site says that part isn't switched on, and everything else still works. Events that have ended can't be edited from the site.
 - **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh.
 
 ## Secrets and settings (GitHub repository > Settings)

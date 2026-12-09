@@ -68,7 +68,7 @@ DTSTART;TZID=Asia/Kolkata:20261219T170000
 DTEND;TZID=Asia/Kolkata:20261219T190000
 DTSTAMP:20261209T100000Z
 UID:member1@google.com
-DESCRIPTION:Type: Member\nAdded by: Asha\n\nBring a mat.
+DESCRIPTION:Type: Member\nAdded by: Asha\nMeeting link: https://example.org/join/abc\n\nBring a mat. Join: https://meet.google.com/xyz-abcd-efg
 LOCATION:Cubbon Park\, Bengaluru
 SUMMARY:Hub social at Cubbon Park
 END:VEVENT
@@ -79,5 +79,15 @@ DTSTAMP:20261209T100000Z
 UID:cancelled1@google.com
 STATUS:CANCELLED
 SUMMARY:Should not appear
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270329
+DTSTAMP:20261209T100000Z
+UID:test-multiday-retreat@example.test
+DESCRIPTION:Type: Hub\n\nThree-day hub retreat.
+LOCATION:Coimbatore
+STATUS:CONFIRMED
+SUMMARY:Test multi-day retreat
 END:VEVENT
 END:VCALENDAR

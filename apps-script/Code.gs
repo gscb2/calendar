@@ -197,6 +197,7 @@ function editEvent_(a) {
   const ev = matches.filter(e => startDay(e) === on)[0] || (matches.length === 1 ? matches[0] : null);
   if (!ev) return { ok: false, error: 'gone' };
   if (ev.getEndTime() < new Date()) return { ok: false, error: 'past' };
+  const wholeSeries = a.scope === 'all' && ev.isRecurringEvent();
 
   // Check everything first, so a bad field changes nothing.
   let title = null, times = null, location = null, link = null, details = null;
@@ -209,7 +210,11 @@ function editEvent_(a) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (start && !/^\d{1,2}:\d{2}$/.test(start)) || (end && !/^\d{1,2}:\d{2}$/.test(end))) {
       return { ok: false, error: 'fields' };
     }
-    if (!start) {
+    if (wholeSeries) {
+      // The whole series keeps its days; only the time of day can change.
+      if (ev.isAllDayEvent() ? !!start : !start) return { ok: false, error: 'fields' };
+      if (start) times = { series: true, start: start, end: end };
+    } else if (!start) {
       if (!ev.isAllDayEvent()) return { ok: false, error: 'fields' };
       const days = Math.max(1, Math.round((ev.getAllDayEndDate() - ev.getAllDayStartDate()) / 864e5));
       const first = Utilities.parseDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd');
@@ -235,22 +240,9 @@ function editEvent_(a) {
   }
   if (has('details')) details = String(c.details || '').trim().slice(0, 1500);
 
-  // Description: keep its own format (plain text or HTML), update the header lines, and the body only if it changed.
-  const old = ev.getDescription() || '';
-  const html = /<br\s*\/?>/i.test(old) && !/\n/.test(old);
-  const sep = html ? '<br>' : '\n';
-  const lines = old ? old.split(html ? /<br\s*\/?>/i : /\n/) : [];
-  let i = 0;
-  while (i < lines.length && META_LINE.test(html ? lines[i].replace(/<[^>]*>/g, '') : lines[i])) i++;
-  let header = lines.slice(0, i), body = lines.slice(i);
-  if (body.length && !String(body[0]).replace(/<[^>]*>/g, '').trim()) body = body.slice(1);
-  const enc = t => html ? String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : String(t);
-  const dropKey = key => { header = header.filter(l => !new RegExp('^\\s*' + key + '\\s*:', 'i').test(html ? l.replace(/<[^>]*>/g, '') : l)); };
-  if (link !== null) { dropKey('meeting link'); if (link) header.push(enc('Meeting link: ' + link)); }
-  dropKey('edited by');
-  header.push(enc('Edited by: ' + name));
-  if (details !== null) body = details ? details.split('\n').map(enc) : [];
-  const description = header.concat(body.length ? [''].concat(body) : []).join(sep);
+  const description = rewriteDescription_(ev.getDescription() || '', link, details, name);
+
+  if (wholeSeries) return editSeries_(ev, uid, title, times, location, link, details, name);
 
   // Now write.
   if (title !== null) ev.setTitle(title);
@@ -264,5 +256,59 @@ function editEvent_(a) {
   }
   if (location !== null) ev.setLocation(location);
   ev.setDescription(description);
+  return { ok: true };
+}
+
+/** Keeps a description's own format (plain text or HTML), updates its header lines, and replaces the body only if details changed. */
+function rewriteDescription_(old, link, details, name) {
+  const html = /<br\s*\/?>/i.test(old) && !/\n/.test(old);
+  const sep = html ? '<br>' : '\n';
+  const lines = old ? old.split(html ? /<br\s*\/?>/i : /\n/) : [];
+  let i = 0;
+  while (i < lines.length && META_LINE.test(html ? lines[i].replace(/<[^>]*>/g, '') : lines[i])) i++;
+  let header = lines.slice(0, i), body = lines.slice(i);
+  if (body.length && !String(body[0]).replace(/<[^>]*>/g, '').trim()) body = body.slice(1);
+  const enc = t => html ? String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : String(t);
+  const dropKey = key => { header = header.filter(l => !new RegExp('^\\s*' + key + '\\s*:', 'i').test(html ? l.replace(/<[^>]*>/g, '') : l)); };
+  if (link !== null) { dropKey('meeting link'); if (link) header.push(enc('Meeting link: ' + link)); }
+  dropKey('edited by');
+  header.push(enc('Edited by: ' + name));
+  if (details !== null) body = details ? details.split('\n').map(enc) : [];
+  return header.concat(body.length ? [''].concat(body) : []).join(sep);
+}
+
+/**
+ * "All dates" on the website's edit form: changes every date of a repeating event, past and future.
+ * The series keeps its days. Title, place, meeting link and details work as is. Changing the time of
+ * day for all dates also needs the Google Calendar API added under Services (Services > + >
+ * Google Calendar API > Add); until then the site says that part isn't switched on.
+ */
+function editSeries_(ev, uid, title, times, location, link, details, name) {
+  if (typeof Calendar === 'undefined') {
+    if (times && times.series) return { ok: false, error: 'series_off' };
+    const series = ev.getEventSeries();
+    const description = rewriteDescription_(series.getDescription() || '', link, details, name);
+    if (title !== null) series.setTitle(title);
+    if (location !== null) series.setLocation(location);
+    series.setDescription(description);
+    return { ok: true };
+  }
+  const id = uid.replace(/@google\.com$/, '');
+  const master = Calendar.Events.get(CALENDAR_ID, id);
+  if (!master || !master.recurrence) return { ok: false, error: 'gone' };
+  const patch = { description: rewriteDescription_(master.description || '', link, details, name) };
+  if (title !== null) patch.summary = title;
+  if (location !== null) patch.location = location;
+  if (times && times.series) {
+    if (!master.start.dateTime) return { ok: false, error: 'fields' };
+    const firstDay = Utilities.formatDate(new Date(master.start.dateTime), TIME_ZONE, 'yyyy-MM-dd');
+    const startAt = Utilities.parseDate(firstDay + ' ' + times.start, TIME_ZONE, 'yyyy-MM-dd H:mm');
+    let endAt = times.end ? Utilities.parseDate(firstDay + ' ' + times.end, TIME_ZONE, 'yyyy-MM-dd H:mm') : startAt;
+    if (endAt <= startAt) endAt = new Date(startAt.getTime() + 60 * 60 * 1000);
+    const iso = d => Utilities.formatDate(d, TIME_ZONE, "yyyy-MM-dd'T'HH:mm:ss");
+    patch.start = { dateTime: iso(startAt), timeZone: TIME_ZONE };
+    patch.end = { dateTime: iso(endAt), timeZone: TIME_ZONE };
+  }
+  Calendar.Events.patch(patch, CALENDAR_ID, id);
   return { ok: true };
 }

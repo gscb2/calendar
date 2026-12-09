@@ -1,0 +1,183 @@
+// Builds the GSB2 hub calendar site from the hub Google Calendar's secret iCal address.
+//
+// Inputs (environment):
+//   HUB_ICS_URL   the calendar's "Secret address in iCal format" (a secret: never log it)
+//   HUB_ICS_FILE  a local .ics file instead of the URL (for testing)
+//   FEED_TOKEN    random string; the members' subscribe feed is served at /feed/<FEED_TOKEN>.ics
+//   SITE_URL      the site's public base URL, e.g. https://gsb2hub.github.io/calendar
+//   FORM_URL      the Google Form members use to add events (optional)
+//
+// Output: dist/ with index.html, feed/<FEED_TOKEN>.ics and robots.txt.
+
+import fs from "node:fs";
+import path from "node:path";
+import ical from "node-ical";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const DIST = path.join(ROOT, "dist");
+const TZ = "Asia/Kolkata";
+const CAL_NAME = "GSB2 Hub Calendar";
+
+const env = (k) => (process.env[k] || "").trim();
+const fail = (msg) => { console.error("Build failed: " + msg); process.exit(1); };
+
+// 1. Read the calendar ---------------------------------------------------------
+async function loadIcs() {
+  if (env("HUB_ICS_FILE")) return fs.readFileSync(path.resolve(ROOT, env("HUB_ICS_FILE")), "utf8");
+  const url = env("HUB_ICS_URL");
+  if (!url) fail("HUB_ICS_URL is not set. Add it as a repository secret (see HANDOVER.md).");
+  let res;
+  try { res = await fetch(url, { redirect: "follow" }); }
+  catch { fail("could not reach the calendar address (network error)."); }
+  if (!res.ok) fail(`the calendar address returned HTTP ${res.status}. If it was reset, update the HUB_ICS_URL secret.`);
+  const text = await res.text();
+  if (!text.includes("BEGIN:VCALENDAR")) fail("the calendar address did not return a calendar.");
+  return text;
+}
+
+// 2. Helpers -------------------------------------------------------------------
+const pad = (n) => String(n).padStart(2, "0");
+const partsIn = (date, timeZone) => {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const p = Object.fromEntries(f.formatToParts(date).map((x) => [x.type, x.value]));
+  return { d: `${p.year}-${p.month}-${p.day}`, t: `${p.hour}:${p.minute}` };
+};
+// All-day dates: node-ical gives midnight in the date's own zone, or in the build machine's local zone when the
+// date has none (Google's DTSTART;VALUE=DATE), so read those back with local getters.
+const dayOf = (date) => (date.tz && date.tz !== "Etc/Unknown")
+  ? partsIn(date, date.tz).d
+  : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const addDays = (d, n) => { const [y, m, dd] = d.split("-").map(Number); const x = new Date(Date.UTC(y, m - 1, dd + n)); return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`; };
+const str = (v) => (v == null ? "" : typeof v === "object" ? String(v.val ?? "") : String(v));
+
+// Strip HTML that Google puts in descriptions, and any meeting links.
+const MEETING = /(https?:\/\/)?([\w-]+\.)*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com)\S*/gi;
+const clean = (s) => str(s)
+  .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li)>/gi, "\n").replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(MEETING, "")
+  .replace(/^.*(join with google meet|join zoom meeting|meeting id|passcode|dial-in|learn more about meet).*$/gim, "")
+  .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
+// Description convention (see HANDOVER.md): optional "Key: value" lines at the top, then a blank line, then notes.
+const KIND = { "hub meeting": "hub", hub: "hub", project: "project", "global shapers": "gsc", gsc: "gsc", member: "member", "added by a member": "member" };
+function readMeta(desc) {
+  const meta = { k: "", o: "", who: "", by: "" };
+  const lines = desc.split("\n");
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(type|organiser|organizer|audience|added by)\s*:\s*(.*)$/i);
+    if (!m) break;
+    const key = m[1].toLowerCase(), val = m[2].trim();
+    if (key === "type") meta.k = KIND[val.toLowerCase()] || "";
+    else if (key === "audience") meta.who = val;
+    else if (key === "added by") meta.by = val;
+    else meta.o = val;
+  }
+  meta.n = lines.slice(i).join("\n").trim();
+  return meta;
+}
+
+// 3. Turn the calendar into a list of event instances ---------------------------
+function toEvents(data) {
+  const now = new Date();
+  const from = new Date(now.getTime() - 120 * 864e5);   // keep ~4 months of past events
+  const to = new Date(now.getTime() + 400 * 864e5);     // and ~13 months ahead
+  const out = [];
+  for (const item of Object.values(data)) {
+    if (!item || item.type !== "VEVENT" || item.recurrenceid) continue; // overrides are applied by expandRecurringEvent
+    if (str(item.status).toUpperCase() === "CANCELLED") continue;
+    let instances;
+    try { instances = ical.expandRecurringEvent(item, { from, to }); }
+    catch (e) { console.warn(`Skipped one event that could not be expanded (${e.message}).`); continue; }
+    for (const inst of instances) {
+      const src = inst.event || item;
+      const title = str(inst.summary ?? src.summary).trim();
+      if (!title) continue;
+      if (str(src.status).toUpperCase() === "CANCELLED") continue;
+      const meta = readMeta(clean(inst.description ?? src.description));
+      const where = clean(inst.location ?? src.location).replace(/\n/g, ", ");
+      const online = !where || /\bonline\b|google meet|zoom|teams/i.test(where);
+      let d, d2 = "", s = "", e = "";
+      if (inst.isFullDay) {
+        d = dayOf(inst.start);
+        const last = addDays(dayOf(inst.end || inst.start), -1);
+        if (last > d) d2 = last;
+      } else {
+        const a = partsIn(inst.start, TZ), b = partsIn(inst.end || inst.start, TZ);
+        d = a.d; s = a.t; e = b.t;
+        if (b.d > a.d) { d2 = b.d; if (e === "00:00") { d2 = ""; e = "23:59"; } }
+      }
+      out.push({
+        id: `${str(src.uid).replace(/[^\w-]/g, "").slice(0, 40)}-${d.replace(/-/g, "")}${s.replace(":", "")}`,
+        uid: str(src.uid), start: inst.start, end: inst.end || inst.start, allDay: !!inst.isFullDay,
+        t: title, d, d2, s, e,
+        k: meta.k || "hub", f: online ? "online" : "inperson",
+        w: where || "Online", o: meta.o || (meta.k === "member" ? "" : "GSB2 hub"), who: meta.who, by: meta.by, n: meta.n,
+      });
+    }
+  }
+  out.sort((x, y) => (x.d + (x.s || "")).localeCompare(y.d + (y.s || "")));
+  return out;
+}
+
+// 4. Members' subscribe feed --------------------------------------------------
+const icsEsc = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const fold = (line) => { // RFC 5545: lines over 75 octets are folded
+  const bytes = Buffer.from(line, "utf8"); if (bytes.length <= 75) return line;
+  const parts = []; let cur = "";
+  for (const ch of line) { if (Buffer.byteLength(cur + ch) > (parts.length ? 74 : 75)) { parts.push(cur); cur = ch; } else cur += ch; }
+  parts.push(cur); return parts.join("\r\n ");
+};
+const utc = (x) => `${x.getUTCFullYear()}${pad(x.getUTCMonth() + 1)}${pad(x.getUTCDate())}T${pad(x.getUTCHours())}${pad(x.getUTCMinutes())}${pad(x.getUTCSeconds())}Z`;
+function feed(events) {
+  const stamp = utc(new Date());
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//GSB2 Hub//Hub Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    `X-WR-CALNAME:${CAL_NAME}`, `X-WR-TIMEZONE:${TZ}`, "X-WR-CALDESC:Events for members of the Global Shapers Bengaluru II hub",
+    "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"];
+  for (const ev of events) {
+    const notes = [ev.who && `For: ${ev.who}`, ev.o && `Organiser: ${ev.o}`, ev.by && `Added by: ${ev.by}`, ev.n, ev.f === "online" && "The joining link is in your own calendar invite."].filter(Boolean).join("\n\n");
+    L.push("BEGIN:VEVENT", `UID:${ev.id}@gsb2-hub-calendar`, `DTSTAMP:${stamp}`);
+    if (ev.allDay) L.push(`DTSTART;VALUE=DATE:${ev.d.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${addDays(ev.d2 || ev.d, 1).replace(/-/g, "")}`);
+    else L.push(`DTSTART:${utc(ev.start)}`, `DTEND:${utc(ev.end)}`);
+    L.push(`SUMMARY:${icsEsc(ev.t)}`);
+    if (ev.w) L.push(`LOCATION:${icsEsc(ev.w)}`);
+    if (notes) L.push(`DESCRIPTION:${icsEsc(notes)}`);
+    L.push("TRANSP:" + (ev.allDay ? "TRANSPARENT" : "OPAQUE"), "END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.map(fold).join("\r\n") + "\r\n";
+}
+
+// 5. Page ----------------------------------------------------------------------
+function page(events, feedUrl) {
+  const tpl = fs.readFileSync(path.join(ROOT, "src", "template.html"), "utf8");
+  const pub = events.map(({ uid, start, end, allDay, ...rest }) => rest);
+  const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  const built = partsIn(new Date(), TZ);
+  const config = { feed: feedUrl, form: env("FORM_URL"), built: `${built.d} ${built.t}` };
+  const html = tpl.replace("/*__EVENTS__*/[]", json(pub)).replace("/*__CONFIG__*/{}", json(config));
+  if (html.includes("__EVENTS__") || html.includes("__CONFIG__")) fail("template placeholders were not filled.");
+  return html;
+}
+
+// 6. Run -----------------------------------------------------------------------
+const text = await loadIcs();
+let data;
+try { data = ical.sync.parseICS(text); } catch (e) { fail("could not read the calendar: " + e.message); }
+const events = toEvents(data);
+
+const token = env("FEED_TOKEN");
+if (token && !/^[A-Za-z0-9_-]{16,}$/.test(token)) fail("FEED_TOKEN must be at least 16 letters, digits, - or _.");
+const site = env("SITE_URL").replace(/\/+$/, "");
+const feedUrl = token && site ? `${site}/feed/${token}.ics` : "";
+
+fs.rmSync(DIST, { recursive: true, force: true });
+fs.mkdirSync(path.join(DIST, "feed"), { recursive: true });
+fs.writeFileSync(path.join(DIST, "index.html"), page(events, feedUrl));
+if (token) fs.writeFileSync(path.join(DIST, "feed", `${token}.ics`), feed(events));
+fs.writeFileSync(path.join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n");
+fs.writeFileSync(path.join(DIST, ".nojekyll"), "");
+
+const upcoming = events.filter((e) => (e.d2 || e.d) >= partsIn(new Date(), TZ).d).length;
+console.log(`Built ${events.length} events (${upcoming} upcoming)${token ? " and the members' feed" : "; no FEED_TOKEN, so no subscribe feed"}.`);

@@ -79,6 +79,7 @@ details ul{margin:8px 0 0;padding-left:20px}
 .when{margin:0;font-size:16px}
 .where{margin:2px 0 8px;color:#666;font-size:16px}
 .dbody .tags .tag{font-size:13px;padding:1px 8px;line-height:20px}
+.big.join{background:var(--gs)}
 .big{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin-top:18px;background:#222;color:#fff;font-weight:700;text-decoration:none;border-radius:3px;font-size:17px}
 .row2{display:flex;gap:10px;margin-top:10px;position:relative}
 .sbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;font:inherit;font-weight:700;font-size:16px;background:#fff;border:1px solid #ddd;border-radius:3px;cursor:pointer;color:#222}
@@ -140,7 +141,7 @@ form.mf textarea{min-height:70px}
       <ul>
         <li>Events live in one Google Calendar owned by the hub's own Gmail account, not anyone's personal one. This page reads that calendar.</li>
         <li>Leads edit the calendar directly. Other members use the Add an event form, which puts the event straight onto the same calendar.</li>
-        <li>The calendar itself stays private. This page and the subscribe link are rebuilt from it about every half hour. Anyone with either link can read the events, so details stay to time, place and who it's for, and meeting links are stripped out.</li>
+        <li>The calendar itself stays private. This page and the subscribe link are rebuilt from it about every half hour. Anyone with either link can read the events, including their meeting links, so keep anything private out of event details.</li>
         <li>When curatorship changes, the new team takes over the hub account and everything comes with it. The handover steps are in HANDOVER.md in the site's code.</li>
       </ul>
     </details>
@@ -174,9 +175,9 @@ const utcD=(d,s)=>{const[y,mo,dd]=d.split("-").map(Number);const[h,mi]=s.split("
 const gfmt=x=>`${x.getUTCFullYear()}${pad(x.getUTCMonth()+1)}${pad(x.getUTCDate())}T${pad(x.getUTCHours())}${pad(x.getUTCMinutes())}00Z`;
 const endDay=ev=>{const e=parse(ev.d2||ev.d);e.setDate(e.getDate()+1);return `${e.getFullYear()}-${pad(e.getMonth()+1)}-${pad(e.getDate())}`};
 const gcal=ev=>{const dates=ev.s?`${gfmt(utcD(ev.d,ev.s))}/${gfmt(utcD(ev.d,ev.e))}`:`${ev.d.replace(/-/g,"")}/${endDay(ev).replace(/-/g,"")}`;
- return "https://calendar.google.com/calendar/render?"+new URLSearchParams({action:"TEMPLATE",text:ev.t,dates,details:ev.n||"",location:ev.w||"",ctz:"Asia/Kolkata"})};
+ return "https://calendar.google.com/calendar/render?"+new URLSearchParams({action:"TEMPLATE",text:ev.t,dates,details:[ev.L&&"Join: "+ev.L,ev.n].filter(Boolean).join("\n\n"),location:ev.w||"",ctz:"Asia/Kolkata"})};
 const olk=(host,ev)=>{const p=ev.s?{startdt:utcD(ev.d,ev.s).toISOString(),enddt:utcD(ev.d,ev.e).toISOString()}:{startdt:ev.d,enddt:endDay(ev),allday:"true"};
- return `https://${host}/calendar/0/action/compose?`+new URLSearchParams({...p,subject:ev.t,location:ev.w||"",body:ev.n||""})};
+ return `https://${host}/calendar/0/action/compose?`+new URLSearchParams({...p,subject:ev.t,location:ev.w||"",body:[ev.L&&"Join: "+ev.L,ev.n].filter(Boolean).join("\n\n")})};
 
 const all=()=>SEED;
 const clash=ev=>all().some(o=>o!==ev&&o.d===ev.d&&o.s&&ev.s&&o.s<ev.e&&ev.s<o.e);
@@ -219,10 +220,11 @@ function openDrawer(id){
    <p class="when">${esc(when)}</p>
    <p class="where">${esc(ev.w)}</p>
    <div class="tags">${tagHtml(ev)}</div>
+   ${ev.L&&fut?`<a class="big join" href="${esc(ev.L)}" target="_blank" rel="noopener noreferrer">Join the call</a>`:""}
    ${fut?`<a class="big" href="${esc(gcal(ev))}" target="_blank" rel="noopener">Add to Google Calendar</a>
    <div class="row2"><button class="sbtn" id="amb" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>Other calendars ▾</button>
     <div class="amenu" id="amenu" hidden><a href="${esc(olk("outlook.live.com",ev))}" target="_blank" rel="noopener">Outlook.com</a><a href="${esc(olk("outlook.office.com",ev))}" target="_blank" rel="noopener">Microsoft 365</a><span class="off">Apple Calendar: use Subscribe</span></div></div>`:""}
-   <div class="sec"><h3>Venue</h3><p>${esc(ev.w)}${ev.f==="online"?"<br>The joining link is in your calendar invite.":""}</p></div>
+   <div class="sec"><h3>Venue</h3><p>${esc(ev.w)}${ev.L?`<br><a href="${esc(ev.L)}" target="_blank" rel="noopener noreferrer">Join link</a>`:ev.f==="online"?"<br>The joining link is in your calendar invite.":""}</p></div>
    <div class="sec"><h3>Attendance</h3><p>${esc(FN[ev.f])}${ev.who?` · ${esc(ev.who)}`:""}</p></div>
    <div class="sec"><h3>Organiser</h3><p>${esc(ev.k==="member"?(ev.by||"A hub member"):(ev.o||"GSB2 hub"))}</p></div>
    ${ev.n?`<div class="sec"><h3>About</h3><p>${esc(ev.n)}</p></div>`:""}
@@ -246,9 +248,10 @@ function openAdd(){
   <label for="f-pass">Hub passcode</label><input id="f-pass" name="passcode" type="password" autocomplete="off" required>
   <label for="f-title">What is the event?</label><input id="f-title" name="title" maxlength="120" placeholder="e.g. Hub social at Cubbon Park" required>
   <label for="f-date">Date</label><input id="f-date" name="date" type="date" required>
-  <div class="two"><div><label for="f-start">Starts</label><input id="f-start" name="start" type="time" required></div><div><label for="f-end">Ends</label><input id="f-end" name="end" type="time" required></div></div>
+  <div class="two"><div><label for="f-start">Starts</label><input id="f-start" name="start" type="time" required></div><div><label for="f-end">Ends (optional)</label><input id="f-end" name="end" type="time"></div></div>
   <label for="f-format">Format</label><select id="f-format" name="format"><option>In person</option><option>Online</option></select>
   <label for="f-where">Where</label><input id="f-where" name="where" maxlength="200" placeholder="Venue, or Online">
+  <label for="f-link">Meeting link (optional)</label><input id="f-link" name="link" type="url" maxlength="300" placeholder="https://meet.google.com/...">
   <label for="f-details">Details</label><textarea id="f-details" name="details" maxlength="1500" placeholder="Who it's for, what to bring, how to RSVP."></textarea>
   <label for="f-name">Your name</label><input id="f-name" name="name" maxlength="80" required>
   <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
@@ -264,7 +267,7 @@ function openAdd(){
   e.preventDefault();
   const m=$("f-msg"),go=$("f-go"),d=Object.fromEntries(new FormData(f));
   const say=(t,bad)=>{m.textContent=t;m.className="msg"+(bad?" bad":"")};
-  const miss=["passcode","title","date","start","end","name"].find(k=>!String(d[k]||"").trim());
+  const miss=["passcode","title","date","start","name"].find(k=>!String(d[k]||"").trim());
   if(miss){say("Please fill in "+f.querySelector(`[name=${miss}]`).labels[0].textContent.toLowerCase()+".",true);f.querySelector(`[name=${miss}]`).focus();return}
   go.disabled=true;say("Adding...");
   try{

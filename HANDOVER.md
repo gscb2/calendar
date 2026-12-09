@@ -1,0 +1,82 @@
+# GSB2 hub calendar: how it works and how to hand it over
+
+One page where Global Shapers Bengaluru II members see every hub event, add their own,
+and subscribe so events land in their own calendar app. Layout based on blr.today.
+
+Everything belongs to the hub's own Google account (`globalshapersblr2@gmail.com`) and a
+hub-owned GitHub account, not to any one person. Whoever runs the hub next takes over
+those two accounts and gets the whole thing.
+
+## The pieces
+
+| Piece | Where it lives | Who owns it |
+|---|---|---|
+| **GSB2 Hub Calendar**: the one source of truth | Google Calendar | Hub Google account |
+| **Add an event form**: members add events here | Google Forms, plus a small script (`apps-script/Code.gs`) | Hub Google account |
+| **The website and the subscribe feed** | GitHub Pages, built by `.github/workflows/deploy.yml` | Hub GitHub account |
+
+How an event flows:
+
+1. A lead adds it in Google Calendar, or a member fills in the form. The script puts form answers straight onto the calendar.
+2. Every 30 minutes, GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
+3. The page and every subscribed calendar show the event within about an hour. Subscribed apps check every hour or so.
+
+The calendar itself is **private**. Only people with the site link or the feed link can see the events. Search engines are told not to list the site.
+
+## Writing events so the page shows them well
+
+Put these lines at the top of an event's description, then a blank line, then any notes:
+
+```
+Type: Hub meeting        (or Project, Global Shapers, Member)
+Organiser: GSB2 hub
+Audience: Leads          (optional, e.g. All members)
+
+Anything else people should know.
+```
+
+- **Location:** "Online" marks an event as online. Anything else counts as in person.
+- **Meeting links:** never put Google Meet, Zoom or Teams links in this calendar. The build strips them anyway, but keep them in the private invites.
+- **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically.
+- **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh.
+
+## Secrets and settings (GitHub repository > Settings)
+
+| Name | Kind | What it is |
+|---|---|---|
+| `HUB_ICS_URL` | Secret | The calendar's secret address. In Google Calendar, signed in as the hub account, go to Settings > GSB2 Hub Calendar > Integrate calendar > **Secret address in iCal format**. |
+| `FEED_TOKEN` | Secret | Any random string of 16 or more letters and digits. The members' feed is served at `<site>/feed/<FEED_TOKEN>.ics`. |
+| `FORM_URL` | Variable | The form's link, from the script's setup log. |
+
+Never paste the secret address into code, a chat, an email or a document.
+
+## First-time setup (once)
+
+1. **Hub GitHub account:** create a GitHub account with the hub's Gmail address.
+2. **Repository:** create a public repository, for example `calendar`, and upload this folder to it. Public is fine because no secrets live in the code. Free GitHub Pages needs a public repository.
+3. **Pages:** in the repository, go to Settings > Pages and set Source to **GitHub Actions**.
+4. **Secrets and variable:** in the repository, go to Settings > Secrets and variables > Actions. Add `HUB_ICS_URL` and `FEED_TOKEN` as secrets, and `FORM_URL` as a variable once you have it.
+5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in, choose **setup** and press **Run**, and allow what Google asks. Copy the form link from the log into `FORM_URL`.
+6. **First build:** in the repository, open Actions > "Build and publish the hub calendar" > **Run workflow**. The site's address appears on the run page and under Settings > Pages.
+
+## Everyday jobs
+
+- **Refresh right now:** Actions > Run workflow.
+- **Feed link leaked:** change `FEED_TOKEN` and run the workflow. The old feed link stops working, and members need the new link from the page's Add To Calendar button.
+- **Secret address leaked:** in Google Calendar's Integrate calendar section, use **Reset** next to the secret address. Then update `HUB_ICS_URL`.
+- **Build fails:** the Actions log says why in one line, for example when the secret address was reset and `HUB_ICS_URL` is out of date. The log never prints the address itself.
+
+## Handing over
+
+1. Change the hub Google account's password and recovery details to the new team's.
+2. Do the same for the hub GitHub account.
+3. Remove anyone who has left from the calendar's "Shared with" list, under Calendar settings > Shared with.
+
+Nothing else is tied to a person.
+
+## Running it on your own computer
+
+```
+npm ci
+npm test          # builds from test/fixture.ics into dist/
+```

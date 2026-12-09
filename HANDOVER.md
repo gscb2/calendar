@@ -56,7 +56,7 @@ Never paste the secret address into code, a chat, an email or a document.
 2. **Repository:** create a public repository, for example `calendar`, and upload this folder to it. Public is fine because no secrets live in the code. Free GitHub Pages needs a public repository.
 3. **Pages:** in the repository, go to Settings > Pages and set Source to **GitHub Actions**.
 4. **Secrets and variable:** in the repository, go to Settings > Secrets and variables > Actions. Add `HUB_ICS_URL` and `FEED_TOKEN` as secrets, and `FORM_URL` as a variable once you have it.
-5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in, choose **setup** and press **Run**, and allow what Google asks. Copy the form link from the log into `FORM_URL`.
+5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in, choose **setup** and press **Run**, and allow what Google asks. Copy the form link from the log into `FORM_URL`. Then set the hub passcode: in the script project, open Project Settings (gear icon) > Script Properties, and add `HUB_PASSCODE` with the passcode you'll share with members. Until it's set, the form adds nothing.
 6. **First build:** in the repository, open Actions > "Build and publish the hub calendar" > **Run workflow**. The site's address appears on the run page and under Settings > Pages.
 
 ## Everyday jobs
@@ -64,6 +64,8 @@ Never paste the secret address into code, a chat, an email or a document.
 - **Refresh right now:** Actions > Run workflow.
 - **Feed link leaked:** change `FEED_TOKEN` and run the workflow. The old feed link stops working, and members need the new link from the page's Add To Calendar button.
 - **Secret address leaked:** in Google Calendar's Integrate calendar section, use **Reset** next to the secret address. Then update `HUB_ICS_URL`.
+- **Change the form passcode:** signed in as the hub Google account, open the script project at script.google.com > Project Settings > Script Properties, and edit `HUB_PASSCODE`. It takes effect at once; tell members the new one. The passcode is checked inside the script, never in the website or this code, and the form deletes each answer once it has been checked.
+- **Spam got through anyway:** delete the events in Google Calendar and change the passcode.
 - **Build fails:** the Actions log says why in one line, for example when the secret address was reset and `HUB_ICS_URL` is out of date. The log never prints the address itself.
 
 ## Handing over

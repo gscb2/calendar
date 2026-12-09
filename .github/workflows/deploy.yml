@@ -33,6 +33,7 @@ jobs:
         env:
           HUB_ICS_URL: ${{ secrets.HUB_ICS_URL }}
           FEED_TOKEN: ${{ secrets.FEED_TOKEN }}
+          ADD_URL: ${{ vars.ADD_URL }}
           FORM_URL: ${{ vars.FORM_URL }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           TZ: Asia/Kolkata

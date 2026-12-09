@@ -5,7 +5,7 @@
   "description": "One-stop events calendar for Global Shapers Bengaluru II hub members",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "HUB_ICS_FILE=test/fixture.ics FEED_TOKEN=test-token-0123456789 SITE_URL=https://example.test FORM_URL=https://forms.example.test/form TZ=Asia/Kolkata node scripts/build.mjs"
+    "test": "HUB_ICS_FILE=test/fixture.ics FEED_TOKEN=test-token-0123456789 SITE_URL=https://example.test ADD_URL=https://script.example.test/exec FORM_URL=https://forms.example.test/form TZ=Asia/Kolkata node scripts/build.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -51,19 +51,35 @@ const dayOf = (date) => (date.tz && date.tz !== "Etc/Unknown")
 const addDays = (d, n) => { const [y, m, dd] = d.split("-").map(Number); const x = new Date(Date.UTC(y, m - 1, dd + n)); return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`; };
 const str = (v) => (v == null ? "" : typeof v === "object" ? String(v.val ?? "") : String(v));
 
-// Strip HTML that Google puts in descriptions, and any meeting links.
+// Strip HTML that Google puts in descriptions. Meeting links come out of the notes and are shown as the join link instead.
 const MEETING = /(https?:\/\/)?([\w-]+\.)*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com)\S*/gi;
-const clean = (s) => str(s)
+const plain = (s) => str(s)
+  .replace(/<a\s[^>]*href="([^"]+)"[^>]*>[^<]*<\/a>/gi, "$1")
   .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li)>/gi, "\n").replace(/<[^>]+>/g, "")
-  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const clean = (s) => plain(s)
   .replace(MEETING, "")
   .replace(/^.*(join with google meet|join zoom meeting|meeting id|passcode|dial-in|learn more about meet).*$/gim, "")
   .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
+// The joining link for an event, shown on the page and in the feed (Ritesh, Dec 9: show links to everyone).
+// Order: a "Meeting link:" line, the calendar's own Meet link, then the first meeting link in the notes or place.
+const SAFE_URL = /^https:\/\/[^\s<>"'`]+$/i;
+function joinLink(...sources) {
+  for (const s of sources) {
+    const v = String(s || "").trim();
+    if (!v) continue;
+    if (SAFE_URL.test(v) && !/\s/.test(v)) return v.slice(0, 300);
+    const m = v.match(/https:\/\/([\w-]+\.)*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com)[^\s<>"'`)]*/i);
+    if (m) return m[0].replace(/[.,;]+$/, "").slice(0, 300);
+  }
+  return "";
+}
+
 // Description convention (see HANDOVER.md): optional "Key: value" lines at the top, then a blank line, then notes.
 const KIND = { "hub meeting": "hub", hub: "hub", project: "project", "global shapers": "gsc", gsc: "gsc", member: "member", "added by a member": "member" };
 function readMeta(desc) {
-  const meta = { k: "", o: "", who: "", by: "" };
+  const meta = { k: "", o: "", who: "", by: "", link: "" };
   const lines = desc.split("\n");
   let i = 0;
   for (; i < lines.length; i++) {
@@ -73,10 +89,10 @@ function readMeta(desc) {
     if (key === "type") meta.k = KIND[val.toLowerCase()] || "";
     else if (key === "audience") meta.who = val;
     else if (key === "added by") meta.by = val;
-    else if (key === "meeting link") continue; // the link itself is held back (see MEETING above)
+    else if (key === "meeting link") meta.link = val;
     else meta.o = val;
   }
-  meta.n = lines.slice(i).join("\n").trim();
+  meta.n = clean(lines.slice(i).join("\n"));
   return meta;
 }
 
@@ -97,8 +113,10 @@ function toEvents(data) {
       const title = str(inst.summary ?? src.summary).trim();
       if (!title) continue;
       if (str(src.status).toUpperCase() === "CANCELLED") continue;
-      const meta = readMeta(clean(inst.description ?? src.description));
-      const where = clean(inst.location ?? src.location).replace(/\n/g, ", ");
+      const desc = plain(inst.description ?? src.description), loc = plain(inst.location ?? src.location);
+      const meta = readMeta(desc.trim());
+      const where = clean(loc).replace(/\n/g, ", ").replace(/^[,\s]+|[,\s]+$/g, "");
+      const link = joinLink(meta.link, str(src["GOOGLE-CONFERENCE"]), desc, loc);
       const online = !where || /\bonline\b|google meet|zoom|teams/i.test(where);
       let d, d2 = "", s = "", e = "";
       if (inst.isFullDay) {
@@ -115,7 +133,7 @@ function toEvents(data) {
         uid: str(src.uid), start: inst.start, end: inst.end || inst.start, allDay: !!inst.isFullDay,
         t: title, d, d2, s, e,
         k: meta.k || "hub", f: online ? "online" : "inperson",
-        w: where || "Online", o: meta.o || (meta.k === "member" ? "" : "GSB2 hub"), who: meta.who, by: meta.by, n: meta.n,
+        w: where || "Online", o: meta.o || (meta.k === "member" ? "" : "GSB2 hub"), who: meta.who, by: meta.by, n: meta.n, L: link,
       });
     }
   }
@@ -138,12 +156,13 @@ function feed(events) {
     `X-WR-CALNAME:${CAL_NAME}`, `X-WR-TIMEZONE:${TZ}`, "X-WR-CALDESC:Events for members of the Global Shapers Bengaluru II hub",
     "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"];
   for (const ev of events) {
-    const notes = [ev.who && `For: ${ev.who}`, ev.o && `Organiser: ${ev.o}`, ev.by && `Added by: ${ev.by}`, ev.n, ev.f === "online" && "The joining link is in your own calendar invite."].filter(Boolean).join("\n\n");
+    const notes = [ev.who && `For: ${ev.who}`, ev.o && `Organiser: ${ev.o}`, ev.by && `Added by: ${ev.by}`, ev.n, ev.L && `Join: ${ev.L}`].filter(Boolean).join("\n\n");
     L.push("BEGIN:VEVENT", `UID:${ev.id}@gsb2-hub-calendar`, `DTSTAMP:${stamp}`);
     if (ev.allDay) L.push(`DTSTART;VALUE=DATE:${ev.d.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${addDays(ev.d2 || ev.d, 1).replace(/-/g, "")}`);
     else L.push(`DTSTART:${utc(ev.start)}`, `DTEND:${utc(ev.end)}`);
     L.push(`SUMMARY:${icsEsc(ev.t)}`);
     if (ev.w) L.push(`LOCATION:${icsEsc(ev.w)}`);
+    if (ev.L) L.push(`URL:${ev.L}`);
     if (notes) L.push(`DESCRIPTION:${icsEsc(notes)}`);
     L.push("TRANSP:" + (ev.allDay ? "TRANSPARENT" : "OPAQUE"), "END:VEVENT");
   }

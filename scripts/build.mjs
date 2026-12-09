@@ -59,6 +59,7 @@ const plain = (s) => str(s)
   .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 const clean = (s) => plain(s)
   .replace(MEETING, "")
+  .replace(/(^|[ \t])(join( here| link| the call)?|meeting link|link)[ \t]*:[ \t]*$/gim, "")
   .replace(/^.*(join with google meet|join zoom meeting|meeting id|passcode|dial-in|learn more about meet).*$/gim, "")
   .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
@@ -83,13 +84,14 @@ function readMeta(desc) {
   const lines = desc.split("\n");
   let i = 0;
   for (; i < lines.length; i++) {
-    const m = lines[i].match(/^\s*(type|organiser|organizer|audience|added by|meeting link)\s*:\s*(.*)$/i);
+    const m = lines[i].match(/^\s*(type|organiser|organizer|audience|added by|edited by|meeting link)\s*:\s*(.*)$/i);
     if (!m) break;
     const key = m[1].toLowerCase(), val = m[2].trim();
     if (key === "type") meta.k = KIND[val.toLowerCase()] || "";
     else if (key === "audience") meta.who = val;
     else if (key === "added by") meta.by = val;
     else if (key === "meeting link") meta.link = val;
+    else if (key === "edited by") meta.eb = val;
     else meta.o = val;
   }
   meta.n = clean(lines.slice(i).join("\n"));
@@ -131,6 +133,7 @@ function toEvents(data) {
       out.push({
         id: `${str(src.uid).replace(/[^\w-]/g, "").slice(0, 40)}-${d.replace(/-/g, "")}${s.replace(":", "")}`,
         uid: str(src.uid), start: inst.start, end: inst.end || inst.start, allDay: !!inst.isFullDay,
+        u: str(src.uid), r: item.rrule ? 1 : 0, // calendar event id (for the Edit button) and whether it repeats
         t: title, d, d2, s, e,
         k: meta.k || "hub", f: online ? "online" : "inperson",
         w: where || "Online", o: meta.o || (meta.k === "member" ? "" : "GSB2 hub"), who: meta.who, by: meta.by, n: meta.n, L: link,

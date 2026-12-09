@@ -67,12 +67,13 @@ function readMeta(desc) {
   const lines = desc.split("\n");
   let i = 0;
   for (; i < lines.length; i++) {
-    const m = lines[i].match(/^\s*(type|organiser|organizer|audience|added by)\s*:\s*(.*)$/i);
+    const m = lines[i].match(/^\s*(type|organiser|organizer|audience|added by|meeting link)\s*:\s*(.*)$/i);
     if (!m) break;
     const key = m[1].toLowerCase(), val = m[2].trim();
     if (key === "type") meta.k = KIND[val.toLowerCase()] || "";
     else if (key === "audience") meta.who = val;
     else if (key === "added by") meta.by = val;
+    else if (key === "meeting link") continue; // the link itself is held back (see MEETING above)
     else meta.o = val;
   }
   meta.n = lines.slice(i).join("\n").trim();

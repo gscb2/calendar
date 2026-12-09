@@ -81,7 +81,7 @@ details ul{margin:8px 0 0;padding-left:20px}
 .when{margin:0;font-size:16px}
 .where{margin:2px 0 8px;color:#666;font-size:16px}
 .dbody .tags .tag{font-size:13px;padding:1px 8px;line-height:20px}
-.big.join{background:var(--gs)}.editbtn{display:block;margin:10px 0 0;padding:0;background:none;border:0;color:var(--link);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+.big.join{background:var(--gs)}form.mf .scope{border:0;margin:0 0 4px;padding:0}form.mf .scope legend{font-weight:600;padding:0;margin-bottom:6px}form.mf .scope label{display:inline-flex;align-items:center;gap:6px;margin:0 18px 0 0;font-weight:400}form.mf .scope input{width:auto;min-height:0;margin:0;padding:0}.editbtn{display:block;margin:10px 0 0;padding:0;background:none;border:0;color:var(--link);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
 .big{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin-top:18px;background:#222;color:#fff;font-weight:700;text-decoration:none;border-radius:3px;font-size:17px}
 .row2{display:flex;gap:10px;margin-top:10px;position:relative}
 .sbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;font:inherit;font-weight:700;font-size:16px;background:#fff;border:1px solid #ddd;border-radius:3px;cursor:pointer;color:#222}
@@ -252,10 +252,11 @@ function openSub(){
 }
 function openAdd(ev){
  const ed=!!ev;
- const intro=ed?`<p class="mnote">Change anything below and save. The change goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here.${ev.r?" <strong>This is a repeating event:</strong> your changes apply to this date only.":""}</p>`
+ const intro=ed?`<p class="mnote">Change anything below and save. The change goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here.</p>`
   :`<p class="mnote">Any hub member can add an event. It goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here, and subscribed calendars catch up when they next refresh.</p>`;
  const body=CFG.add?`<form class="mf" id="addf" novalidate>
   <label for="f-pass">Hub passcode</label><input id="f-pass" name="passcode" type="password" autocomplete="off" required>
+  ${ed&&ev.r?`<fieldset class="scope"><legend>This is a repeating event. Change:</legend><label><input type="radio" name="scope" value="one" checked> Only ${esc(MON[parse(ev.d).getMonth()].slice(0,3))} ${parse(ev.d).getDate()}</label><label><input type="radio" name="scope" value="all"> All dates</label></fieldset>`:""}
   <label for="f-title">What is the event?</label><input id="f-title" name="title" maxlength="120" placeholder="e.g. Hub social at Cubbon Park" required>
   <label for="f-date">Date</label><input id="f-date" name="date" type="date" required>
   <div class="two"><div><label for="f-start">Starts${ed&&!ev.s?" (blank for all day)":""}</label><input id="f-start" name="start" type="time"${ed&&!ev.s?"":" required"}></div><div><label for="f-end">Ends (optional)</label><input id="f-end" name="end" type="time"></div></div>
@@ -276,9 +277,10 @@ function openAdd(ev){
  // In edit mode the form starts filled in with the event as the page knows it.
  const was=ed?{title:ev.t,date:ev.d,start:ev.s,end:ev.s?ev.e:"",format:ev.f==="online"?"Online":"In person",where:ev.w,link:ev.L||"",details:ev.n||""}:null;
  if(ed)Object.entries(was).forEach(([k,v])=>{f.elements[k].value=v});
+ if(ed&&ev.r)f.addEventListener("change",e=>{if(e.target.name!=="scope")return;const all=e.target.value==="all",dt=f.elements.date;dt.value=was.date;dt.disabled=all;dt.title=all?"Every date keeps its day. To move the whole series, change it in Google Calendar.":""});
  f.addEventListener("submit",async e=>{
   e.preventDefault();
-  const m=$("f-msg"),go=$("f-go"),d=Object.fromEntries(new FormData(f));
+  const m=$("f-msg"),go=$("f-go"),d=Object.fromEntries(new FormData(f));if(ed&&!("date" in d))d.date=was.date;
   const say=(t,bad)=>{m.textContent=t;m.className="msg"+(bad?" bad":"")};
   const miss=["passcode","title","date",...(ed&&!ev.s?[]:["start"]),"name"].find(k=>!String(d[k]||"").trim());
   if(miss){say("Please fill in "+f.querySelector(`[name=${miss}]`).labels[0].textContent.replace(/ \(.*/,"").toLowerCase()+".",true);f.querySelector(`[name=${miss}]`).focus();return}
@@ -289,13 +291,13 @@ function openAdd(ev){
    if(!Object.keys(ch).length){say("Nothing has changed yet.",true);return}
    const grp=(ks)=>{if(ks.some(k=>k in ch))ks.forEach(k=>ch[k]=String(d[k]||"").trim())};
    grp(["date","start","end"]);grp(["format","where"]);if("details" in ch)ch.link=String(d.link||"").trim();
-   body={action:"edit",passcode:d.passcode,name:d.name,website:d.website,uid:ev.u,on:ev.d,changes:ch};
+   body={action:"edit",passcode:d.passcode,name:d.name,website:d.website,uid:ev.u,on:ev.d,scope:d.scope==="all"?"all":"one",changes:ch};
   }
   go.disabled=true;say(ed?"Saving...":"Adding...");
   try{
    const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify(body)}).then(x=>x.json());
    if(r.ok){if(ed)say("Saved! It can take a few minutes (up to about 10) to show up here.");else{f.querySelectorAll("input:not([name=passcode]):not([name=name]),textarea").forEach(i=>i.value="");say("Added! It can take a few minutes (up to about 10) to show up here.");}}
-   else say({gone:"This event has changed in the calendar since this page was built. Reload the page in a few minutes and try again.",past:"This event has already ended, so it can't be edited here.",bad_request:"That didn't work. Reload the page and try again.",passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
+   else say({series_off:"Changing the time for all dates isn't switched on yet. Change the time for this date only, or ask a hub lead.",gone:"This event has changed in the calendar since this page was built. Reload the page in a few minutes and try again.",past:"This event has already ended, so it can't be edited here.",bad_request:"That didn't work. Reload the page and try again.",passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
   }catch(err){say("Couldn't reach the hub calendar. Check your connection and try again.",true)}
   go.disabled=false;
  });

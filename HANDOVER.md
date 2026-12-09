@@ -18,7 +18,7 @@ those two accounts and gets the whole thing.
 How an event flows:
 
 1. A lead adds it in Google Calendar, or a member fills in the site's Add an event form with the hub passcode. The script checks the passcode and puts the event straight onto the calendar.
-2. Every 30 minutes, GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
+2. Every 5 minutes (GitHub sometimes runs it a few minutes late), GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
 3. The page and every subscribed calendar show the event within about an hour. Subscribed apps check every hour or so.
 
 The calendar itself is **private**. Only people with the site link or the feed link can see the events. Search engines are told not to list the site.
@@ -38,6 +38,7 @@ Anything else people should know.
 - **Location:** "Online" marks an event as online. Anything else counts as in person.
 - **Meeting links:** never put Google Meet, Zoom or Teams links in this calendar. The build strips them anyway, but keep them in the private invites.
 - **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically.
+- **Edits from the site:** each upcoming event has an Edit this event link. With the hub passcode, a member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line. For a repeating event, only that one date changes. Events that have ended can't be edited from the site.
 - **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh.
 
 ## Secrets and settings (GitHub repository > Settings)

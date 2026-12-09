@@ -12,6 +12,13 @@
  *   3. Choose the function "setup" and press Run. Google asks the hub account to allow
  *      the script to manage its forms and calendars; that approval is the hub owner's to give.
  *   4. The log shows the form's link. Put it in the website settings as FORM_URL.
+ *   5. Set the hub passcode: Project Settings (gear icon) > Script Properties > Add script property.
+ *      Property: HUB_PASSCODE, Value: the passcode you share with members. Change it there any time.
+ *      Until it is set, the form adds nothing.
+ *
+ * Passcode: the form asks for it, and this script checks it here, inside the hub account. It is never
+ * in the website or the public code. Every answer is deleted from the form once it has been checked,
+ * so the form keeps no copy of the passcode or of failed tries.
  */
 
 // The hub calendar. Find it in Google Calendar > Settings > GSB2 Hub Calendar > Integrate calendar > Calendar ID.
@@ -27,7 +34,9 @@ const Q = {
   where: 'Where',
   details: 'Details',
   name: 'Your name',
+  passcode: 'Hub passcode',
 };
+const CONFIRMATION = 'Thanks. If the hub passcode was right, your event will show on the hub calendar page within about 30 minutes.';
 
 /** Creates the form and connects it to the calendar. Safe to run again: it reuses the form it made. */
 function setup() {
@@ -41,7 +50,6 @@ function setup() {
     form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page and in members\' subscribed calendars within about 30 minutes. Times are India time. Please leave out meeting links; share those in your own invite.');
     form.setCollectEmail(false);
     form.setLimitOneResponsePerUser(false);
-    form.setConfirmationMessage('Thanks. Your event is on the hub calendar and will show on the page within about 30 minutes.');
     form.addTextItem().setTitle(Q.title).setHelpText('e.g. Hub social at Cubbon Park').setRequired(true);
     form.addDateItem().setTitle(Q.date).setRequired(true);
     form.addTimeItem().setTitle(Q.start).setRequired(true);
@@ -51,6 +59,12 @@ function setup() {
     form.addParagraphTextItem().setTitle(Q.details).setHelpText('Who it\'s for, what to bring, how to RSVP');
     form.addTextItem().setTitle(Q.name).setHelpText('So people know who to ask').setRequired(true);
     props.setProperty('FORM_ID', form.getId());
+  }
+  form.setConfirmationMessage(CONFIRMATION);
+  if (!form.getItems().some(i => i.getTitle() === Q.passcode)) {
+    const item = form.addTextItem().setTitle(Q.passcode)
+      .setHelpText('Ask a hub lead for it. Events without the right passcode are not added.').setRequired(true);
+    form.moveItem(item.getIndex(), 0);
   }
   // Exactly one submit trigger.
   ScriptApp.getProjectTriggers()
@@ -64,12 +78,18 @@ function setup() {
   }
   Logger.log('Form for members (use this as FORM_URL): ' + form.getPublishedUrl());
   Logger.log('Form editor: ' + form.getEditUrl());
+  if (!props.getProperty('HUB_PASSCODE')) Logger.log('HUB_PASSCODE is not set yet, so the form adds nothing until it is. See step 5 at the top.');
 }
 
 /** Runs on every form answer: adds the event to the hub calendar. */
 function onFormSubmit(e) {
   const answers = {};
   e.response.getItemResponses().forEach(r => { answers[r.getItem().getTitle()] = r.getResponse(); });
+  // Don't keep answers (and so the passcode) in the form once they are checked.
+  try { e.source.deleteResponse(e.response.getId()); } catch (err) { /* the event is still checked below */ }
+
+  const expected = PropertiesService.getScriptProperties().getProperty('HUB_PASSCODE');
+  if (!expected || String(answers[Q.passcode] || '').trim() !== expected.trim()) return;
 
   const title = String(answers[Q.title] || '').trim().slice(0, 120);
   const date = String(answers[Q.date] || '');      // yyyy-MM-dd

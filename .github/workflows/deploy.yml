@@ -1,0 +1,68 @@
+name: Build and publish the hub calendar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes, so new calendar events show up on their own
+  workflow_dispatch: {}       # "Run workflow" button for an instant refresh
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build from the hub calendar
+        run: npm run build
+        env:
+          HUB_ICS_URL: ${{ secrets.HUB_ICS_URL }}
+          FEED_TOKEN: ${{ secrets.FEED_TOKEN }}
+          FORM_URL: ${{ vars.FORM_URL }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          TZ: Asia/Kolkata
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # GitHub pauses scheduled runs in a repository with no activity for 60 days.
+  # This touches nothing but keeps the schedule alive by re-enabling the workflow once a day.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the schedule switched on
+        run: |
+          # once a day is plenty
+          if [ "$(date -u +%H)" = "00" ] && [ "$(date -u +%M)" -lt 30 ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

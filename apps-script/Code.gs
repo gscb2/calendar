@@ -16,9 +16,16 @@
  *      Property: HUB_PASSCODE, Value: the passcode you share with members. Change it there any time.
  *      Until it is set, the form adds nothing.
  *
- * Passcode: the form asks for it, and this script checks it here, inside the hub account. It is never
- * in the website or the public code. Every answer is deleted from the form once it has been checked,
- * so the form keeps no copy of the passcode or of failed tries.
+ *   6. Turn on the website's own form: Deploy > New deployment > type "Web app".
+ *      Execute as: Me. Who has access: Anyone. Press Deploy and copy the Web app URL.
+ *      Put it in the website settings as ADD_URL (a repository variable). After any later change
+ *      to this file, use Deploy > Manage deployments > edit > Version: New version, so the
+ *      address stays the same.
+ *
+ * Passcode: both the website's form and the Google Form ask for it, and this script checks it here,
+ * inside the hub account. It is never in the website or the public code. Google Form answers are
+ * deleted once checked, so the form keeps no copy of the passcode or of failed tries. After 20 wrong
+ * passcodes in 10 minutes, the script stops accepting events for 10 minutes.
  */
 
 // The hub calendar. Find it in Google Calendar > Settings > GSB2 Hub Calendar > Integrate calendar > Calendar ID.
@@ -81,25 +88,64 @@ function setup() {
   if (!props.getProperty('HUB_PASSCODE')) Logger.log('HUB_PASSCODE is not set yet, so the form adds nothing until it is. See step 5 at the top.');
 }
 
-/** Runs on every form answer: adds the event to the hub calendar. */
+/** Runs on every Google Form answer. */
 function onFormSubmit(e) {
   const answers = {};
   e.response.getItemResponses().forEach(r => { answers[r.getItem().getTitle()] = r.getResponse(); });
   // Don't keep answers (and so the passcode) in the form once they are checked.
   try { e.source.deleteResponse(e.response.getId()); } catch (err) { /* the event is still checked below */ }
+  addEvent_({
+    passcode: answers[Q.passcode], title: answers[Q.title], date: answers[Q.date], start: answers[Q.start],
+    end: answers[Q.end], online: answers[Q.format] === 'Online', where: answers[Q.where],
+    details: answers[Q.details], name: answers[Q.name],
+  });
+}
 
+/** The website's own "Add an event" form posts here (when deployed as a web app). */
+function doPost(e) {
+  let result;
+  try {
+    const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (d.website) result = { ok: true };   // hidden field only bots fill in: pretend it worked
+    else result = addEvent_({
+      passcode: d.passcode, title: d.title, date: d.date, start: d.start, end: d.end,
+      online: d.format === 'Online', where: d.where, details: d.details, name: d.name,
+    });
+  } catch (err) {
+    result = { ok: false, error: 'bad_request' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, service: 'GSB2 hub add-an-event' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Checks the passcode and the fields, then adds the event. Returns { ok } or { ok: false, error }. */
+function addEvent_(a) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('locked')) return { ok: false, error: 'busy' };
   const expected = PropertiesService.getScriptProperties().getProperty('HUB_PASSCODE');
-  if (!expected || String(answers[Q.passcode] || '').trim() !== expected.trim()) return;
+  if (!expected) return { ok: false, error: 'not_set_up' };
+  if (String(a.passcode || '').trim() !== expected.trim()) {
+    const fails = Number(cache.get('fails') || 0) + 1;
+    cache.put('fails', String(fails), 600);
+    if (fails >= 20) cache.put('locked', '1', 600);
+    return { ok: false, error: 'passcode' };
+  }
 
-  const title = String(answers[Q.title] || '').trim().slice(0, 120);
-  const date = String(answers[Q.date] || '');      // yyyy-MM-dd
-  const start = String(answers[Q.start] || '');    // HH:mm
-  const end = String(answers[Q.end] || '');
-  const online = String(answers[Q.format] || '') === 'Online';
-  const where = String(answers[Q.where] || '').trim().slice(0, 200) || (online ? 'Online' : 'To be confirmed');
-  const details = stripLinks_(String(answers[Q.details] || '').trim()).slice(0, 1500);
-  const name = String(answers[Q.name] || '').trim().slice(0, 80) || 'A hub member';
-  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(start) || !/^\d{1,2}:\d{2}$/.test(end)) return;
+  const title = String(a.title || '').trim().slice(0, 120);
+  const date = String(a.date || '');      // yyyy-MM-dd
+  const start = String(a.start || '');    // HH:mm
+  const end = String(a.end || '');
+  const online = !!a.online;
+  const where = String(a.where || '').trim().slice(0, 200) || (online ? 'Online' : 'To be confirmed');
+  const details = stripLinks_(String(a.details || '').trim()).slice(0, 1500);
+  const name = String(a.name || '').trim().slice(0, 80) || 'A hub member';
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(start) || !/^\d{1,2}:\d{2}$/.test(end)) {
+    return { ok: false, error: 'fields' };
+  }
 
   const startAt = Utilities.parseDate(date + ' ' + start, TIME_ZONE, 'yyyy-MM-dd H:mm');
   let endAt = Utilities.parseDate(date + ' ' + end, TIME_ZONE, 'yyyy-MM-dd H:mm');
@@ -110,6 +156,7 @@ function onFormSubmit(e) {
     location: online && !/online/i.test(where) ? 'Online, ' + where : where,
     description: description,
   });
+  return { ok: true };
 }
 
 // Meeting links stay out of the shared calendar: the page and the feed can be read by anyone with their links.

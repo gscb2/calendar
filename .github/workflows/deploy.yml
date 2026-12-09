@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"   # every 30 minutes, so new calendar events show up on their own
+    - cron: "*/5 * * * *"    # every 5 minutes (GitHub's shortest), so new calendar events show up on their own
   workflow_dispatch: {}       # "Run workflow" button for an instant refresh
 
 permissions:
@@ -62,7 +62,7 @@ jobs:
       - name: Keep the schedule switched on
         run: |
           # once a day is plenty
-          if [ "$(date -u +%H)" = "00" ] && [ "$(date -u +%M)" -lt 30 ]; then
+          if [ "$(date -u +%H)" = "00" ] && [ "$(date -u +%M)" -lt 15 ]; then
             gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"
           fi
         env:

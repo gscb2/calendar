@@ -5,7 +5,8 @@
 //   HUB_ICS_FILE  a local .ics file instead of the URL (for testing)
 //   FEED_TOKEN    random string; the members' subscribe feed is served at /feed/<FEED_TOKEN>.ics
 //   SITE_URL      the site's public base URL, e.g. https://gsb2hub.github.io/calendar
-//   FORM_URL      the Google Form members use to add events (optional)
+//   ADD_URL       the hub script's web app address; the page's own Add an event form posts here (optional)
+//   FORM_URL      the Google Form members use to add events (optional; used only when ADD_URL is not set)
 //
 // Output: dist/ with index.html, feed/<FEED_TOKEN>.ics and robots.txt.
 
@@ -155,7 +156,7 @@ function page(events, feedUrl) {
   const pub = events.map(({ uid, start, end, allDay, ...rest }) => rest);
   const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   const built = partsIn(new Date(), TZ);
-  const config = { feed: feedUrl, form: env("FORM_URL"), built: `${built.d} ${built.t}` };
+  const config = { feed: feedUrl, add: env("ADD_URL"), form: env("FORM_URL"), built: `${built.d} ${built.t}` };
   const html = tpl.replace("/*__EVENTS__*/[]", json(pub)).replace("/*__CONFIG__*/{}", json(config));
   if (html.includes("__EVENTS__") || html.includes("__CONFIG__")) fail("template placeholders were not filled.");
   return html;

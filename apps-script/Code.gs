@@ -1,10 +1,10 @@
 /**
- * GSB2 hub calendar: "Add an event" form for members.
+ * GSB2 hub calendar: "Add an event" and "Edit this event" for members.
  *
  * Runs inside the hub's own Google account (the account that owns GSB2 Hub Calendar),
  * so it keeps working whoever is on the hub team. Every form answer becomes an event on
  * the hub calendar straight away. The website and the members' subscribe link pick it up
- * at their next refresh (about every 30 minutes).
+ * at their next refresh (about every 5 minutes; subscribed calendars refresh on their own schedule).
  *
  * One-time setup (see HANDOVER.md for the full steps):
  *   1. Signed in as the hub account, open script.google.com and create a new project.
@@ -43,7 +43,7 @@ const Q = {
   name: 'Your name',
   passcode: 'Hub passcode',
 };
-const CONFIRMATION = 'Thanks. If the hub passcode was right, your event will show on the hub calendar page within about 30 minutes.';
+const CONFIRMATION = 'Thanks. If the hub passcode was right, your event will show on the hub calendar page in a few minutes (up to about 10).';
 
 /** Creates the form and connects it to the calendar. Safe to run again: it reuses the form it made. */
 function setup() {
@@ -54,7 +54,7 @@ function setup() {
     form = FormApp.openById(existing);
   } else {
     form = FormApp.create('GSB2 hub: add an event');
-    form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page and in members\' subscribed calendars within about 30 minutes. Times are India time.');
+    form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page in a few minutes, and in members\' subscribed calendars when they next refresh. Times are India time.');
     form.setCollectEmail(false);
     form.setLimitOneResponsePerUser(false);
     form.addTextItem().setTitle(Q.title).setHelpText('e.g. Hub social at Cubbon Park').setRequired(true);
@@ -108,6 +108,7 @@ function doPost(e) {
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.website) result = { ok: true };   // hidden field only bots fill in: pretend it worked
+    else if (d.action === 'edit') result = editEvent_(d);
     else result = addEvent_({
       passcode: d.passcode, title: d.title, date: d.date, start: d.start, end: d.end,
       online: d.format === 'Online', where: d.where, link: d.link, details: d.details, name: d.name,
@@ -123,18 +124,25 @@ function doGet() {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/** Checks the passcode and the fields, then adds the event. Returns { ok } or { ok: false, error }. */
-function addEvent_(a) {
+/** Returns null if the passcode is right, otherwise the error to send back. */
+function checkPasscode_(passcode) {
   const cache = CacheService.getScriptCache();
   if (cache.get('locked')) return { ok: false, error: 'busy' };
   const expected = PropertiesService.getScriptProperties().getProperty('HUB_PASSCODE');
   if (!expected) return { ok: false, error: 'not_set_up' };
-  if (String(a.passcode || '').trim() !== expected.trim()) {
+  if (String(passcode || '').trim() !== expected.trim()) {
     const fails = Number(cache.get('fails') || 0) + 1;
     cache.put('fails', String(fails), 600);
     if (fails >= 20) cache.put('locked', '1', 600);
     return { ok: false, error: 'passcode' };
   }
+  return null;
+}
+
+/** Checks the passcode and the fields, then adds the event. Returns { ok } or { ok: false, error }. */
+function addEvent_(a) {
+  const denied = checkPasscode_(a.passcode);
+  if (denied) return denied;
 
   const title = String(a.title || '').trim().slice(0, 120);
   const date = String(a.date || '');      // yyyy-MM-dd
@@ -162,3 +170,99 @@ function addEvent_(a) {
   return { ok: true };
 }
 
+const META_LINE = /^\s*(type|organiser|organizer|audience|added by|edited by|meeting link)\s*:/i;
+
+/**
+ * The website's "Edit this event" button posts here. Only the fields the member changed are sent,
+ * and only those are written; everything else on the event stays as it is.
+ * A repeating event is changed for that one date only. Events that have ended can't be edited.
+ */
+function editEvent_(a) {
+  const denied = checkPasscode_(a.passcode);
+  if (denied) return denied;
+  const uid = String(a.uid || '');
+  const on = String(a.on || '');   // the date the website shows the event on, yyyy-MM-dd
+  const c = (a.changes && typeof a.changes === 'object') ? a.changes : {};
+  const has = k => Object.prototype.hasOwnProperty.call(c, k);
+  const name = String(a.name || '').trim().slice(0, 80) || 'A hub member';
+  if (!uid || uid.length > 300 || !/^\d{4}-\d{2}-\d{2}$/.test(on)) return { ok: false, error: 'bad_request' };
+
+  // Find this event (this date's occurrence, for a repeating one).
+  const cal = CalendarApp.getCalendarById(CALENDAR_ID);
+  const dayStart = Utilities.parseDate(on + ' 00:00', TIME_ZONE, 'yyyy-MM-dd H:mm');
+  const dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
+  const tzOf = e => e.isAllDayEvent() ? Session.getScriptTimeZone() : TIME_ZONE;
+  const startDay = e => Utilities.formatDate(e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime(), tzOf(e), 'yyyy-MM-dd');
+  const matches = cal.getEvents(dayStart, dayEnd).filter(e => e.getId() === uid);
+  const ev = matches.filter(e => startDay(e) === on)[0] || (matches.length === 1 ? matches[0] : null);
+  if (!ev) return { ok: false, error: 'gone' };
+  if (ev.getEndTime() < new Date()) return { ok: false, error: 'past' };
+
+  // Check everything first, so a bad field changes nothing.
+  let title = null, times = null, location = null, link = null, details = null;
+  if (has('title')) {
+    title = String(c.title || '').trim().slice(0, 120);
+    if (!title) return { ok: false, error: 'fields' };
+  }
+  if (has('date') || has('start') || has('end')) {
+    const date = String(c.date || ''), start = String(c.start || ''), end = String(c.end || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (start && !/^\d{1,2}:\d{2}$/.test(start)) || (end && !/^\d{1,2}:\d{2}$/.test(end))) {
+      return { ok: false, error: 'fields' };
+    }
+    if (!start) {
+      if (!ev.isAllDayEvent()) return { ok: false, error: 'fields' };
+      const days = Math.max(1, Math.round((ev.getAllDayEndDate() - ev.getAllDayStartDate()) / 864e5));
+      const first = Utilities.parseDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      times = { allDay: true, first: first, days: days };
+    } else {
+      const startAt = Utilities.parseDate(date + ' ' + start, TIME_ZONE, 'yyyy-MM-dd H:mm');
+      let endAt = end ? Utilities.parseDate(date + ' ' + end, TIME_ZONE, 'yyyy-MM-dd H:mm') : startAt;
+      const crossedMidnight = !ev.isAllDayEvent() &&
+        Utilities.formatDate(ev.getEndTime(), TIME_ZONE, 'yyyy-MM-dd') > Utilities.formatDate(ev.getStartTime(), TIME_ZONE, 'yyyy-MM-dd');
+      if (end && endAt <= startAt && crossedMidnight) endAt = new Date(endAt.getTime() + 24 * 3600 * 1000); // runs past midnight
+      if (endAt <= startAt) endAt = new Date(startAt.getTime() + 60 * 60 * 1000); // no end, or end before start: one hour
+      times = { allDay: false, startAt: startAt, endAt: endAt };
+    }
+  }
+  if (has('where') || has('format')) {
+    const online = String(c.format || '') === 'Online';
+    const where = String(c.where || '').trim().slice(0, 200) || (online ? 'Online' : 'To be confirmed');
+    location = online && !/online/i.test(where) ? 'Online, ' + where : where;
+  }
+  if (has('link')) {
+    link = String(c.link || '').trim();
+    if (link && (link.length > 300 || !/^https:\/\/[^\s<>"]+$/i.test(link))) return { ok: false, error: 'link' };
+  }
+  if (has('details')) details = String(c.details || '').trim().slice(0, 1500);
+
+  // Description: keep its own format (plain text or HTML), update the header lines, and the body only if it changed.
+  const old = ev.getDescription() || '';
+  const html = /<br\s*\/?>/i.test(old) && !/\n/.test(old);
+  const sep = html ? '<br>' : '\n';
+  const lines = old ? old.split(html ? /<br\s*\/?>/i : /\n/) : [];
+  let i = 0;
+  while (i < lines.length && META_LINE.test(html ? lines[i].replace(/<[^>]*>/g, '') : lines[i])) i++;
+  let header = lines.slice(0, i), body = lines.slice(i);
+  if (body.length && !String(body[0]).replace(/<[^>]*>/g, '').trim()) body = body.slice(1);
+  const enc = t => html ? String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : String(t);
+  const dropKey = key => { header = header.filter(l => !new RegExp('^\\s*' + key + '\\s*:', 'i').test(html ? l.replace(/<[^>]*>/g, '') : l)); };
+  if (link !== null) { dropKey('meeting link'); if (link) header.push(enc('Meeting link: ' + link)); }
+  dropKey('edited by');
+  header.push(enc('Edited by: ' + name));
+  if (details !== null) body = details ? details.split('\n').map(enc) : [];
+  const description = header.concat(body.length ? [''].concat(body) : []).join(sep);
+
+  // Now write.
+  if (title !== null) ev.setTitle(title);
+  if (times) {
+    if (times.allDay) {
+      if (times.days > 1) ev.setAllDayDates(times.first, new Date(times.first.getTime() + times.days * 864e5));
+      else ev.setAllDayDate(times.first);
+    } else {
+      ev.setTime(times.startAt, times.endAt);
+    }
+  }
+  if (location !== null) ev.setLocation(location);
+  ev.setDescription(description);
+  return { ok: true };
+}

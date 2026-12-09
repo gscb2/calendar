@@ -12,9 +12,7 @@ html{color-scheme:light}
 body{margin:0;background:#fff;color:var(--ink);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:17px;line-height:1.6}
 a{color:var(--link)}
 .wrap{max-width:1060px;margin:0 auto;padding:0 16px}
-nav.top{background:var(--nav);border-top:4px solid var(--gs);border-bottom:3px solid var(--gsnavy);box-shadow:0 2px 3px rgba(0,0,0,.25)}
-nav.top ul{list-style:none;margin:0 auto;padding:10px 16px;display:flex;gap:26px;max-width:1060px}
-nav.top a{color:var(--link);text-decoration:none;border-bottom:1px solid #cbd6e2;font-size:18px}
+.bar{height:6px;background:linear-gradient(90deg,var(--gs),#3d7ce1 60%,var(--gsnavy))}
 h1{font-weight:400;font-size:40px;color:#555;margin:4px 0 12px;line-height:1.2}
 .eyebrow{margin:24px 0 0;font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gsnavy);display:flex;align-items:center;gap:8px}
 .eyebrow i{display:inline-flex;gap:3px}.eyebrow i b{width:7px;height:7px;border-radius:50%;background:var(--gs)}.eyebrow i b:nth-child(2){background:#3d7ce1}.eyebrow i b:nth-child(3){background:var(--gsnavy)}
@@ -115,7 +113,7 @@ form.mf textarea{min-height:70px}
 </style>
 </head>
 <body>
-<nav class="top" aria-label="Site"><ul><li><a href="#top">Home</a></li><li><a href="#" data-open="sub">Subscribe</a></li><li><a href="#about">About</a></li><li><a href="#" data-open="add">Add an event</a></li></ul></nav>
+<div class="bar" aria-hidden="true"></div>
 
 <main class="wrap" id="top">
   <p class="eyebrow"><i aria-hidden="true"><b></b><b></b><b></b></i>Global Shapers Community</p>
@@ -251,7 +249,7 @@ function openAdd(){
   <div class="two"><div><label for="f-start">Starts</label><input id="f-start" name="start" type="time" required></div><div><label for="f-end">Ends</label><input id="f-end" name="end" type="time" required></div></div>
   <label for="f-format">Format</label><select id="f-format" name="format"><option>In person</option><option>Online</option></select>
   <label for="f-where">Where</label><input id="f-where" name="where" maxlength="200" placeholder="Venue, or Online">
-  <label for="f-details">Details</label><textarea id="f-details" name="details" maxlength="1500" placeholder="Who it's for, what to bring, how to RSVP. Please leave out meeting links."></textarea>
+  <label for="f-details">Details</label><textarea id="f-details" name="details" maxlength="1500" placeholder="Who it's for, what to bring, how to RSVP."></textarea>
   <label for="f-name">Your name</label><input id="f-name" name="name" maxlength="80" required>
   <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
   <button class="go" type="submit" id="f-go">Add to the hub calendar</button>
@@ -272,7 +270,7 @@ function openAdd(){
   try{
    const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify(d)}).then(x=>x.json());
    if(r.ok){f.querySelectorAll("input:not([name=passcode]):not([name=name]),textarea").forEach(i=>i.value="");say("Added. It shows on this page within about 30 minutes.");}
-   else say({passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
+   else say({passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
   }catch(err){say("Couldn't reach the hub calendar. Check your connection and try again.",true)}
   go.disabled=false;
  });

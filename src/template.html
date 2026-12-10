@@ -112,6 +112,7 @@ form.mf textarea{min-height:70px}
 .go{margin-top:16px;width:100%;min-height:48px;font:inherit;font-weight:700;background:var(--gsnavy);color:#fff;border:0;border-radius:3px;cursor:pointer}
 .msg{font-size:14px;margin-top:8px;min-height:1.3em}
 .msg.bad{color:#b3261e}
+.signin{padding:0 20px}.signin .mnote{padding:0;margin:0 0 10px}.gbtn{min-height:44px;margin:4px 0 6px}.linkbtn{padding:0;background:none;border:0;color:var(--link);font:inherit;text-decoration:underline;cursor:pointer}
 @media(max-width:640px){h1{font-size:32px}.logo{width:90px;height:60px}.ev{grid-template-columns:70px 20px minmax(0,1fr);padding:10px}.sec{grid-template-columns:minmax(0,1fr)}.dates{right:14px}.dmenu{right:14px}}
 </style>
 </head>
@@ -250,12 +251,24 @@ function openSub(){
   :`<p class="mnote">Subscribing isn't switched on yet. Open any event and use Add to Google Calendar for now.</p>`}</div>`;
  document.querySelector(".mhead button").focus();
 }
+// Hub sign-in: the same Google sign-in as the hub feed. The token is kept for this tab only.
+function hubTok(v){if(v!==undefined){v?sessionStorage.setItem("hubToken",v):sessionStorage.removeItem("hubToken");return v}
+ const t=sessionStorage.getItem("hubToken")||"";const i=t&&tokInfo(t);return i&&i.exp*1000>Date.now()+60000?t:""}
+function tokInfo(t){try{const p=JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))));return{name:p.name||"",email:p.email||"",exp:Number(p.exp)||0}}catch(e){return null}}
+let gsiCb=null;
+function gsi(ready,signedIn){gsiCb=signedIn;
+ const go=()=>{if(!window.google||!google.accounts){setTimeout(go,150);return}
+  if(!gsi.done){google.accounts.id.initialize({client_id:CFG.client,callback:r=>{hubTok(r.credential);gsiCb&&gsiCb()},auto_select:true,cancel_on_tap_outside:true,use_fedcm_for_prompt:true});gsi.done=1}
+  ready()};
+ if(!document.getElementById("gsi-js")){const s=document.createElement("script");s.id="gsi-js";s.src="https://accounts.google.com/gsi/client";s.async=true;document.head.appendChild(s)}
+ go()}
 function openAdd(ev){
  const ed=!!ev;
  const intro=ed?`<p class="mnote">Change anything below and save. The change goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here.</p>`
   :`<p class="mnote">Any hub member can add an event. It goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here, and subscribed calendars catch up when they next refresh.</p>`;
- const body=CFG.add?`<form class="mf" id="addf" novalidate>
-  <label for="f-pass">Hub passcode</label><input id="f-pass" name="passcode" type="password" autocomplete="off" required>
+ const tok=hubTok(),who=tok&&tokInfo(tok);
+ const body=CFG.add&&CFG.client?`<div class="signin" id="signin">${who?`<p class="mnote">Signed in as <strong>${esc(who.name||who.email)}</strong>. <button type="button" class="linkbtn" id="sout">Sign out</button></p>`:`<p class="mnote"><strong>Sign in to ${ed?"edit":"add"} events.</strong> Use the Google account you use for the hub. Only hub members can make changes; anyone can still view the calendar.</p><div id="gbtn" class="gbtn"></div><p class="msg bad" id="g-msg" role="status" aria-live="polite"></p>`}</div>
+ <form class="mf" id="addf" novalidate${who?"":" hidden"}>
   ${ed&&ev.r?`<fieldset class="scope"><legend>This is a repeating event. Change:</legend><label><input type="radio" name="scope" value="one" checked> Only ${esc(MON[parse(ev.d).getMonth()].slice(0,3))} ${parse(ev.d).getDate()}</label><label><input type="radio" name="scope" value="all"> All dates</label></fieldset>`:""}
   <label for="f-title">What is the event?</label><input id="f-title" name="title" maxlength="120" placeholder="e.g. Hub social at Cubbon Park" required>
   <label for="f-date">Date</label><input id="f-date" name="date" type="date" required>
@@ -264,16 +277,16 @@ function openAdd(ev){
   <label for="f-where">Where</label><input id="f-where" name="where" maxlength="200" placeholder="Venue, or Online">
   <label for="f-link">Meeting link (optional)</label><input id="f-link" name="link" type="url" maxlength="300" placeholder="https://meet.google.com/...">
   <label for="f-details">Details</label><textarea id="f-details" name="details" maxlength="1500" placeholder="Who it's for, what to bring, how to RSVP."></textarea>
-  <label for="f-name">Your name</label><input id="f-name" name="name" maxlength="80" required>
   <div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
   <button class="go" type="submit" id="f-go">${ed?"Save changes":"Add to the hub calendar"}</button>
   <p class="msg" id="f-msg" role="status" aria-live="polite"></p>
  </form>`
- :CFG.form?`<div style="padding:0 20px 20px"><a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(CFG.form)}" target="_blank" rel="noopener">Open the event form</a></div>`
  :`<p class="mnote"><strong>The form isn't switched on yet.</strong> Ask a hub lead to add your event for now.</p>`;
  $("layer").innerHTML=`<div class="scrim" data-close></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="at"><div class="mhead"><span id="at">${ed?"Edit this event":"Add an event"}</span><button data-close aria-label="Close">×</button></div>${intro}${body}</div>`;
  document.querySelector(".mhead button").focus();
- const f=$("addf");if(!f)return;
+ if($("sout"))$("sout").onclick=()=>{hubTok("");try{google.accounts.id.disableAutoSelect()}catch(e){}openAdd(ev)};
+ if(CFG.add&&CFG.client&&!who)gsi(()=>{google.accounts.id.renderButton($("gbtn"),{theme:"outline",size:"large",text:"signin_with",shape:"rectangular"})},()=>openAdd(ev));
+ const f=$("addf");if(!f||!who)return;
  // In edit mode the form starts filled in with the event as the page knows it.
  const was=ed?{title:ev.t,date:ev.d,start:ev.s,end:ev.s?ev.e:"",format:ev.f==="online"?"Online":"In person",where:ev.w,link:ev.L||"",details:ev.n||""}:null;
  if(ed)Object.entries(was).forEach(([k,v])=>{f.elements[k].value=v});
@@ -282,7 +295,7 @@ function openAdd(ev){
   e.preventDefault();
   const m=$("f-msg"),go=$("f-go"),d=Object.fromEntries(new FormData(f));if(ed&&!("date" in d))d.date=was.date;
   const say=(t,bad)=>{m.textContent=t;m.className="msg"+(bad?" bad":"")};
-  const miss=["passcode","title","date",...(ed&&!ev.s?[]:["start"]),"name"].find(k=>!String(d[k]||"").trim());
+  const miss=["title","date",...(ed&&!ev.s?[]:["start"])].find(k=>!String(d[k]||"").trim());
   if(miss){say("Please fill in "+f.querySelector(`[name=${miss}]`).labels[0].textContent.replace(/ \(.*/,"").toLowerCase()+".",true);f.querySelector(`[name=${miss}]`).focus();return}
   let body=d;
   if(ed){
@@ -291,13 +304,19 @@ function openAdd(ev){
    if(!Object.keys(ch).length){say("Nothing has changed yet.",true);return}
    const grp=(ks)=>{if(ks.some(k=>k in ch))ks.forEach(k=>ch[k]=String(d[k]||"").trim())};
    grp(["date","start","end"]);grp(["format","where"]);if("details" in ch)ch.link=String(d.link||"").trim();
-   body={action:"edit",passcode:d.passcode,name:d.name,website:d.website,uid:ev.u,on:ev.d,scope:d.scope==="all"?"all":"one",changes:ch};
+   body={action:"edit",website:d.website,uid:ev.u,on:ev.d,scope:d.scope==="all"?"all":"one",changes:ch};
   }
   go.disabled=true;say(ed?"Saving...":"Adding...");
   try{
-   const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify(body)}).then(x=>x.json());
-   if(r.ok){if(ed)say("Saved! It can take a few minutes (up to about 10) to show up here.");else{f.querySelectorAll("input:not([name=passcode]):not([name=name]),textarea").forEach(i=>i.value="");say("Added! It can take a few minutes (up to about 10) to show up here.");}}
-   else say({series_off:"Changing the time for all dates isn't switched on yet. Change the time for this date only, or ask a hub lead.",gone:"This event has changed in the calendar since this page was built. Reload the page in a few minutes and try again.",past:"This event has already ended, so it can't be edited here.",bad_request:"That didn't work. Reload the page and try again.",passcode:"That passcode isn't right. Ask a hub lead for it.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",busy:"Too many wrong passcodes just now. Please try again in 10 minutes.",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
+   const t=hubTok();if(!t){openAdd(ev);return}
+   const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify({...body,token:t})}).then(x=>x.json());
+   if(!r.ok&&(r.error==="signin"||r.error==="not_member")){
+    if(r.error==="signin")hubTok("");
+    const msg=r.error==="signin"?"Your sign-in has run out. Please sign in again; nothing was saved.":`${r.email||"That account"} isn't on the hub member list. Ask a hub lead to add it, or sign in with another Google account. Nothing was saved.`;
+    if(r.error==="not_member"){hubTok("");try{google.accounts.id.disableAutoSelect()}catch(e){}}
+    openAdd(ev);if($("g-msg"))$("g-msg").textContent=msg;return}
+   if(r.ok){if(ed)say("Saved! It can take a few minutes (up to about 10) to show up here.");else{f.querySelectorAll("input,textarea").forEach(i=>i.value="");say("Added! It can take a few minutes (up to about 10) to show up here.");}}
+   else say({series_off:"Changing the time for all dates isn't switched on yet. Change the time for this date only, or ask a hub lead.",gone:"This event has changed in the calendar since this page was built. Reload the page in a few minutes and try again.",past:"This event has already ended, so it can't be edited here.",bad_request:"That didn't work. Reload the page and try again.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
   }catch(err){say("Couldn't reach the hub calendar. Check your connection and try again.",true)}
   go.disabled=false;
  });

@@ -17,7 +17,7 @@ those two accounts and gets the whole thing.
 
 How an event flows:
 
-1. A lead adds it in Google Calendar, or a member fills in the site's Add an event form with the hub passcode. The script checks the passcode and puts the event straight onto the calendar.
+1. A lead adds it in Google Calendar, or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
 2. Every 5 minutes (GitHub sometimes runs it a few minutes late), GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
 3. The page and every subscribed calendar show the event within about an hour. Subscribed apps check every hour or so.
 
@@ -37,8 +37,9 @@ Anything else people should know.
 
 - **Location:** "Online" marks an event as online. Anything else counts as in person.
 - **Meeting links:** never put Google Meet, Zoom or Teams links in this calendar. The build strips them anyway, but keep them in the private invites.
-- **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically.
-- **Edits from the site:** each upcoming event has an Edit this event link. With the hub passcode, a member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line. For a repeating event, the form asks whether to change only that date (the default) or all dates. All dates changes the whole series, past and future dates included, and keeps its days. Changing the time of day for all dates needs the Google Calendar API added to the script (Services, +, Google Calendar API, Add); without it the site says that part isn't switched on, and everything else still works. Events that have ended can't be edited from the site.
+- **Who can add and edit:** only active hub members. The site uses the same Google sign-in as the hub feed (gscb2.github.io). The script checks the sign-in with Google, then looks the email up in the "GSB2 Hub Members" sheet; only rows with Status Active get in. Someone added to the sheet can add events at once; someone removed or set to Alumni loses access within 10 minutes. Viewing the calendar and subscribing stay open to everyone.
+- **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically, using the member's name from the member sheet.
+- **Edits from the site:** each upcoming event has an Edit this event link. A signed-in member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line (their name from the member sheet). For a repeating event, the form asks whether to change only that date (the default) or all dates. All dates changes the whole series, past and future dates included, and keeps its days. Changing the time of day for all dates needs the Google Calendar API added to the script (Services, +, Google Calendar API, Add); without it the site says that part isn't switched on, and everything else still works. Events that have ended can't be edited from the site.
 - **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh.
 
 ## Secrets and settings (GitHub repository > Settings)
@@ -48,7 +49,7 @@ Anything else people should know.
 | `HUB_ICS_URL` | Secret | The calendar's secret address. In Google Calendar, signed in as the hub account, go to Settings > GSB2 Hub Calendar > Integrate calendar > **Secret address in iCal format**. |
 | `FEED_TOKEN` | Secret | Any random string of 16 or more letters and digits. The members' feed is served at `<site>/feed/<FEED_TOKEN>.ics`. |
 | `ADD_URL` | Variable | The script's Web app URL (ends in `/exec`), from Deploy > Manage deployments. The site's own form sends events here. |
-| `FORM_URL` | Variable | Optional backup: the Google Form's link, from the script's setup log. The site only shows it when `ADD_URL` isn't set. |
+| `GOOGLE_CLIENT_ID` | Variable | Optional: the hub's Google sign-in key. Leave it unset to use the one built into the workflow, the same key as the hub feed (`updates/config.js`). Set it only if that key changes. |
 
 Never paste the secret address into code, a chat, an email or a document.
 
@@ -57,8 +58,8 @@ Never paste the secret address into code, a chat, an email or a document.
 1. **Hub GitHub account:** create a GitHub account with the hub's Gmail address.
 2. **Repository:** create a public repository, for example `calendar`, and upload this folder to it. Public is fine because no secrets live in the code. Free GitHub Pages needs a public repository.
 3. **Pages:** in the repository, go to Settings > Pages and set Source to **GitHub Actions**.
-4. **Secrets and variable:** in the repository, go to Settings > Secrets and variables > Actions. Add `HUB_ICS_URL` and `FEED_TOKEN` as secrets, and `ADD_URL` (and optionally `FORM_URL`) as variables once you have them.
-5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in, choose **setup** and press **Run**, and allow what Google asks. Copy the form link from the log into `FORM_URL`. Then set the hub passcode: in the script project, open Project Settings (gear icon) > Script Properties, and add `HUB_PASSCODE` with the passcode you'll share with members. Until it's set, the form adds nothing. Last, choose Deploy > New deployment > Web app, with Execute as **Me** and Who has access **Anyone**, press Deploy, and copy the Web app URL into `ADD_URL`. "Anyone" only lets people send an event with the passcode; it doesn't open the hub account.
+4. **Secrets and variable:** in the repository, go to Settings > Secrets and variables > Actions. Add `HUB_ICS_URL` and `FEED_TOKEN` as secrets, and `ADD_URL` as a variable once you have it.
+5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in and save. In Project Settings (gear icon) > Script Properties, add `GOOGLE_CLIENT_ID` (the `clientId` in the hub feed's `updates/config.js`) and `MEMBERS_SHEET_ID` (the long ID in the "GSB2 Hub Members" sheet's link). Then choose **setup**, press **Run**, and allow what Google asks: managing the hub calendars, reading the member sheet and checking Google sign-ins. Last, choose Deploy > New deployment > Web app, with Execute as **Me** and Who has access **Anyone**, press Deploy, and copy the Web app URL into `ADD_URL`. "Anyone" only lets the site send an add or edit with a member's Google sign-in; it doesn't open the hub account, and anyone not on the member list is turned away.
 6. **First build:** in the repository, open Actions > "Build and publish the hub calendar" > **Run workflow**. The site's address appears on the run page and under Settings > Pages.
 
 ## Everyday jobs
@@ -66,9 +67,9 @@ Never paste the secret address into code, a chat, an email or a document.
 - **Refresh right now:** Actions > Run workflow.
 - **Feed link leaked:** change `FEED_TOKEN` and run the workflow. The old feed link stops working, and members need the new link from the page's Add To Calendar button.
 - **Secret address leaked:** in Google Calendar's Integrate calendar section, use **Reset** next to the secret address. Then update `HUB_ICS_URL`.
-- **Change the form passcode:** signed in as the hub Google account, open the script project at script.google.com > Project Settings > Script Properties, and edit `HUB_PASSCODE`. It takes effect at once; tell members the new one. The passcode is checked inside the script, never in the website or this code, and the Google Form deletes each answer once it has been checked. After 20 wrong passcodes in 10 minutes, the script pauses new events for 10 minutes.
+- **Let someone add events, or stop them:** add, remove or change their row in the "GSB2 Hub Members" sheet (the same list the hub feed uses). There is no passcode to share or change.
 - **Changed `Code.gs`:** paste it into the script project and save, then Deploy > Manage deployments > pencil icon > Version: **New version** > Deploy. This keeps the same Web app URL, so `ADD_URL` doesn't change.
-- **Spam got through anyway:** delete the events in Google Calendar and change the passcode.
+- **Unwanted events from a member:** delete them in Google Calendar (the `Added by` line shows who added them), and remove or set that member to Alumni in the member sheet if needed.
 - **Build fails:** the Actions log says why in one line, for example when the secret address was reset and `HUB_ICS_URL` is out of date. The log never prints the address itself.
 
 ## Handing over

@@ -34,7 +34,7 @@ jobs:
           HUB_ICS_URL: ${{ secrets.HUB_ICS_URL }}
           FEED_TOKEN: ${{ secrets.FEED_TOKEN }}
           ADD_URL: ${{ vars.ADD_URL }}
-          FORM_URL: ${{ vars.FORM_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '274102723361-jfl0jhd6bb7iu6nt34f4g6v6kgt9cnqu.apps.googleusercontent.com' }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           TZ: Asia/Kolkata
       - uses: actions/upload-pages-artifact@v3

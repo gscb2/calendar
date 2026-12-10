@@ -2,118 +2,80 @@
  * GSB2 hub calendar: "Add an event" and "Edit this event" for members.
  *
  * Runs inside the hub's own Google account (the account that owns GSB2 Hub Calendar),
- * so it keeps working whoever is on the hub team. Every form answer becomes an event on
- * the hub calendar straight away. The website and the members' subscribe link pick it up
- * at their next refresh (about every 5 minutes; subscribed calendars refresh on their own schedule).
+ * so it keeps working whoever is on the hub team. Every add or edit goes onto the hub calendar
+ * straight away. The website and the members' subscribe link pick it up at their next refresh
+ * (about every 5 minutes; subscribed calendars refresh on their own schedule).
+ *
+ * Who can add and edit: hub members only. The website signs them in with Google (the same sign-in
+ * as the hub feed), and this script checks that sign-in with Google and then looks the email up in
+ * the "GSB2 Hub Members" sheet. Only active members get in; their name in that sheet goes on the
+ * event as "Added by" or "Edited by". Viewing the calendar stays open to everyone.
  *
  * One-time setup (see HANDOVER.md for the full steps):
  *   1. Signed in as the hub account, open script.google.com and create a new project.
  *   2. Paste this file in as Code.gs and save.
- *   3. Choose the function "setup" and press Run. Google asks the hub account to allow
- *      the script to manage its forms and calendars; that approval is the hub owner's to give.
- *   4. The log shows the form's link. Put it in the website settings as FORM_URL.
- *   5. Set the hub passcode: Project Settings (gear icon) > Script Properties > Add script property.
- *      Property: HUB_PASSCODE, Value: the passcode you share with members. Change it there any time.
- *      Until it is set, the form adds nothing.
- *
- *   6. Turn on the website's own form: Deploy > New deployment > type "Web app".
- *      Execute as: Me. Who has access: Anyone. Press Deploy and copy the Web app URL.
- *      Put it in the website settings as ADD_URL (a repository variable). After any later change
- *      to this file, use Deploy > Manage deployments > edit > Version: New version, so the
- *      address stays the same.
- *
- * Passcode: both the website's form and the Google Form ask for it, and this script checks it here,
- * inside the hub account. It is never in the website or the public code. Google Form answers are
- * deleted once checked, so the form keeps no copy of the passcode or of failed tries. After 20 wrong
- * passcodes in 10 minutes, the script stops accepting events for 10 minutes.
+ *   3. Project Settings (gear icon) > Script Properties. Add:
+ *        GOOGLE_CLIENT_ID = the hub's Google sign-in key (the clientId in the hub feed's updates/config.js)
+ *        MEMBERS_SHEET_ID = the ID of the "GSB2 Hub Members" sheet (the long part of its link)
+ *   4. Choose the function "setup" and press Run. Google asks the hub account to allow the script to
+ *      manage its calendars, read the member sheet and check Google sign-ins; that approval is the
+ *      hub owner's to give.
+ *   5. Deploy > New deployment > type "Web app". Execute as: Me. Who has access: Anyone.
+ *      Press Deploy, copy the Web app URL and put it in the website settings as ADD_URL
+ *      (a repository variable). After any later change to this file, use Deploy > Manage deployments >
+ *      pencil > Version: New version, so the address stays the same.
  */
 
 // The hub calendar. Find it in Google Calendar > Settings > GSB2 Hub Calendar > Integrate calendar > Calendar ID.
 const CALENDAR_ID = 'fba5dadb814ffa4b9293fe60ef103969f2ce56f3ad78c27cefd25f372b676294@group.calendar.google.com';
 const TIME_ZONE = 'Asia/Kolkata';
 
-const Q = {
-  title: 'What is the event?',
-  date: 'Date',
-  start: 'Start time',
-  end: 'End time',
-  format: 'Format',
-  where: 'Where',
-  details: 'Details',
-  name: 'Your name',
-  passcode: 'Hub passcode',
-};
-const CONFIRMATION = 'Thanks. If the hub passcode was right, your event will show on the hub calendar page in a few minutes (up to about 10).';
-
-/** Creates the form and connects it to the calendar. Safe to run again: it reuses the form it made. */
+/** Checks everything is in place, then retires the old passcode setup. Safe to run again. */
 function setup() {
   const props = PropertiesService.getScriptProperties();
-  let form;
-  const existing = props.getProperty('FORM_ID');
-  if (existing) {
-    form = FormApp.openById(existing);
-  } else {
-    form = FormApp.create('GSB2 hub: add an event');
-    form.setDescription('Add an event to the Global Shapers Bengaluru II hub calendar. It shows up on the hub calendar page in a few minutes, and in members\' subscribed calendars when they next refresh. Times are India time.');
-    form.setCollectEmail(false);
-    form.setLimitOneResponsePerUser(false);
-    form.addTextItem().setTitle(Q.title).setHelpText('e.g. Hub social at Cubbon Park').setRequired(true);
-    form.addDateItem().setTitle(Q.date).setRequired(true);
-    form.addTimeItem().setTitle(Q.start).setRequired(true);
-    form.addTimeItem().setTitle(Q.end);
-    form.addMultipleChoiceItem().setTitle(Q.format).setChoiceValues(['In person', 'Online']).setRequired(true);
-    form.addTextItem().setTitle(Q.where).setHelpText('Venue, or Online');
-    form.addParagraphTextItem().setTitle(Q.details).setHelpText('Who it\'s for, what to bring, how to RSVP');
-    form.addTextItem().setTitle(Q.name).setHelpText('So people know who to ask').setRequired(true);
-    props.setProperty('FORM_ID', form.getId());
-  }
-  form.setConfirmationMessage(CONFIRMATION);
-  form.getItems().filter(i => i.getTitle() === Q.end).forEach(i => i.asTimeItem().setRequired(false)); // end time is optional
-  if (!form.getItems().some(i => i.getTitle() === Q.passcode)) {
-    const item = form.addTextItem().setTitle(Q.passcode)
-      .setHelpText('Ask a hub lead for it. Events without the right passcode are not added.').setRequired(true);
-    form.moveItem(item.getIndex(), 0);
-  }
-  // Exactly one submit trigger.
-  ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'onFormSubmit')
-    .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('onFormSubmit').forForm(form).onFormSubmit().create();
-
-  // Check the calendar is reachable now rather than on the first submission.
   if (!CalendarApp.getCalendarById(CALENDAR_ID)) {
     throw new Error('This account cannot open the hub calendar. Run setup while signed in as the hub account.');
   }
-  Logger.log('Form for members (use this as FORM_URL): ' + form.getPublishedUrl());
-  Logger.log('Form editor: ' + form.getEditUrl());
-  if (!props.getProperty('HUB_PASSCODE')) Logger.log('HUB_PASSCODE is not set yet, so the form adds nothing until it is. See step 5 at the top.');
+  UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });   // asks for the sign-in check permission now
+  if (!props.getProperty('GOOGLE_CLIENT_ID')) Logger.log('GOOGLE_CLIENT_ID is not set yet, so nobody can add or edit until it is. See step 3 at the top.');
+  if (!props.getProperty('MEMBERS_SHEET_ID')) Logger.log('MEMBERS_SHEET_ID is not set yet, so nobody can add or edit until it is. See step 3 at the top.');
+  else Logger.log('Member sheet: ' + Object.keys(members_(true)).length + ' active members can add and edit.');
+
+  // The passcode and the old Google Form are no longer used.
+  props.deleteProperty('HUB_PASSCODE');
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'onFormSubmit')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  const formId = props.getProperty('FORM_ID');
+  if (formId) {
+    try { FormApp.openById(formId).setAcceptingResponses(false); Logger.log('The old Google Form is closed.'); }
+    catch (err) { Logger.log('Could not close the old Google Form: ' + err); }
+  }
+  Logger.log('Ready. Members sign in with Google on the calendar page to add and edit events.');
 }
 
-/** Runs on every Google Form answer. */
+/** The old Google Form is retired: any answer that still arrives is discarded. */
 function onFormSubmit(e) {
-  const answers = {};
-  e.response.getItemResponses().forEach(r => { answers[r.getItem().getTitle()] = r.getResponse(); });
-  // Don't keep answers (and so the passcode) in the form once they are checked.
-  try { e.source.deleteResponse(e.response.getId()); } catch (err) { /* the event is still checked below */ }
-  addEvent_({
-    passcode: answers[Q.passcode], title: answers[Q.title], date: answers[Q.date], start: answers[Q.start],
-    end: answers[Q.end], online: answers[Q.format] === 'Online', where: answers[Q.where],
-    details: answers[Q.details], name: answers[Q.name],
-  });
+  try { e.source.deleteResponse(e.response.getId()); } catch (err) { /* nothing to keep */ }
 }
 
-/** The website's own "Add an event" form posts here (when deployed as a web app). */
+/** The website's "Add an event" and "Edit this event" forms post here (deployed as a web app). */
 function doPost(e) {
   let result;
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.website) result = { ok: true };   // hidden field only bots fill in: pretend it worked
-    else if (d.action === 'edit') result = editEvent_(d);
-    else result = addEvent_({
-      passcode: d.passcode, title: d.title, date: d.date, start: d.start, end: d.end,
-      online: d.format === 'Online', where: d.where, link: d.link, details: d.details, name: d.name,
-    });
+    else {
+      const me = auth_(d.token);
+      if (!me.ok) result = me;
+      else if (d.action === 'edit') result = editEvent_(d, me);
+      else result = addEvent_({
+        title: d.title, date: d.date, start: d.start, end: d.end,
+        online: d.format === 'Online', where: d.where, link: d.link, details: d.details,
+      }, me);
+    }
   } catch (err) {
+    console.error(err && err.stack || err);
     result = { ok: false, error: 'bad_request' };
   }
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
@@ -124,25 +86,71 @@ function doGet() {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/** Returns null if the passcode is right, otherwise the error to send back. */
-function checkPasscode_(passcode) {
+// ---------------------------------------------------------------- sign-in and members
+// The same check as the hub feed's script, so one Google sign-in works on both.
+
+const normEmail_ = e => {
+  e = String(e || '').trim().toLowerCase();
+  const [local, domain] = e.split('@');
+  if (domain === 'gmail.com' || domain === 'googlemail.com') return local.split('+')[0].replace(/\./g, '') + '@gmail.com';
+  return e;
+};
+
+/** Checks the Google sign-in with Google, then the hub member sheet. Returns { ok, email, name } or an error. */
+function auth_(token) {
+  token = String(token || '');
+  if (!token || token.length > 4000) return { ok: false, error: 'signin' };
+  const props = PropertiesService.getScriptProperties();
+  const clientId = props.getProperty('GOOGLE_CLIENT_ID');
+  if (!clientId || !props.getProperty('MEMBERS_SHEET_ID')) return { ok: false, error: 'not_set_up' };
+
   const cache = CacheService.getScriptCache();
-  if (cache.get('locked')) return { ok: false, error: 'busy' };
-  const expected = PropertiesService.getScriptProperties().getProperty('HUB_PASSCODE');
-  if (!expected) return { ok: false, error: 'not_set_up' };
-  if (String(passcode || '').trim() !== expected.trim()) {
-    const fails = Number(cache.get('fails') || 0) + 1;
-    cache.put('fails', String(fails), 600);
-    if (fails >= 20) cache.put('locked', '1', 600);
-    return { ok: false, error: 'passcode' };
+  const key = 'tok_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
+  let who = cache.get(key) && JSON.parse(cache.get(key));
+  if (!who) {
+    const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token), { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return { ok: false, error: 'signin' };
+    const t = JSON.parse(res.getContentText());
+    const now = Math.floor(Date.now() / 1000);
+    if (t.aud !== clientId || String(t.email_verified) !== 'true' || !t.email ||
+        !/^(https:\/\/)?accounts\.google\.com$/.test(t.iss) || Number(t.exp) <= now) {
+      return { ok: false, error: 'signin' };
+    }
+    who = { email: String(t.email).toLowerCase(), gname: String(t.name || '') };
+    cache.put(key, JSON.stringify(who), Math.max(1, Math.min(600, Number(t.exp) - now)));
   }
-  return null;
+  // The member list is cached for 10 minutes; a miss reads the sheet again before turning someone away.
+  let m = members_()[normEmail_(who.email)];
+  if (!m) m = members_(true)[normEmail_(who.email)];
+  if (!m) return { ok: false, error: 'not_member', email: who.email };
+  return { ok: true, email: who.email, name: (m.name || who.gname || who.email).slice(0, 80) };
 }
 
-/** Checks the passcode and the fields, then adds the event. Returns { ok } or { ok: false, error }. */
-function addEvent_(a) {
-  const denied = checkPasscode_(a.passcode);
-  if (denied) return denied;
+/** Active members from the "GSB2 Hub Members" sheet, keyed by email. */
+function members_(fresh) {
+  const cache = CacheService.getScriptCache();
+  const hit = !fresh && cache.get('members');
+  if (hit) return JSON.parse(hit);
+  const id = PropertiesService.getScriptProperties().getProperty('MEMBERS_SHEET_ID');
+  const out = {};
+  if (id) {
+    const book = SpreadsheetApp.openById(id);
+    const data = (book.getSheetByName('Members') || book.getSheets()[0]).getDataRange().getValues();
+    const head = (data[0] || []).map(c => String(c).trim().toLowerCase());
+    const ce = head.indexOf('email'), cn = head.indexOf('name'), cs = head.indexOf('status');
+    data.slice(1).forEach(r => {
+      const email = normEmail_(r[ce]);
+      const status = cs >= 0 ? String(r[cs] || '').trim() : '';
+      if (!email.includes('@') || (status && !/^active$/i.test(status))) return;
+      out[email] = { name: cn >= 0 ? String(r[cn] || '').trim() : '' };
+    });
+  }
+  cache.put('members', JSON.stringify(out), 600);   // a new member gets in at once; a removed one within 10 minutes
+  return out;
+}
+
+/** Checks the fields, then adds the event for the signed-in member. Returns { ok } or { ok: false, error }. */
+function addEvent_(a, me) {
 
   const title = String(a.title || '').trim().slice(0, 120);
   const date = String(a.date || '');      // yyyy-MM-dd
@@ -153,7 +161,7 @@ function addEvent_(a) {
   const details = String(a.details || '').trim().slice(0, 1500);
   const link = String(a.link || '').trim();
   if (link && (link.length > 300 || !/^https:\/\/[^\s<>"]+$/i.test(link))) return { ok: false, error: 'link' };
-  const name = String(a.name || '').trim().slice(0, 80) || 'A hub member';
+  const name = me.name;
   if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(start) || (end && !/^\d{1,2}:\d{2}$/.test(end))) {
     return { ok: false, error: 'fields' };
   }
@@ -175,16 +183,15 @@ const META_LINE = /^\s*(type|organiser|organizer|audience|added by|edited by|mee
 /**
  * The website's "Edit this event" button posts here. Only the fields the member changed are sent,
  * and only those are written; everything else on the event stays as it is.
- * A repeating event is changed for that one date only. Events that have ended can't be edited.
+ * A repeating event changes for that one date, or for all dates when the member picks "All dates".
+ * Events that have ended can't be edited.
  */
-function editEvent_(a) {
-  const denied = checkPasscode_(a.passcode);
-  if (denied) return denied;
+function editEvent_(a, me) {
   const uid = String(a.uid || '');
   const on = String(a.on || '');   // the date the website shows the event on, yyyy-MM-dd
   const c = (a.changes && typeof a.changes === 'object') ? a.changes : {};
   const has = k => Object.prototype.hasOwnProperty.call(c, k);
-  const name = String(a.name || '').trim().slice(0, 80) || 'A hub member';
+  const name = me.name;
   if (!uid || uid.length > 300 || !/^\d{4}-\d{2}-\d{2}$/.test(on)) return { ok: false, error: 'bad_request' };
 
   // Find this event (this date's occurrence, for a repeating one).

@@ -327,7 +327,7 @@ function editSeries_(ev, uid, title, times, location, link, details, name) {
 /*
  * GitHub's 5-minute schedule often runs late, so the script starts the website's rebuild itself
  * whenever anything on GSB2 Hub Calendar changes (a member's add or edit, an auto-copy, or a lead
- * editing in Google Calendar). The 5-minute schedule stays as a backup.
+ * editing in Google Calendar), and once more a few minutes later. The 5-minute schedule stays as a backup.
  *
  * Needs a GitHub key saved in Project Settings > Script Properties as GITHUB_TOKEN: a fine-grained
  * token from the hub GitHub account, for the gscb2/calendar repository only, with Actions set to
@@ -353,13 +353,37 @@ function stopRebuild() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'hubCalendarChanged')
     .forEach(t => ScriptApp.deleteTrigger(t));
+  clearFollowUp_();
   Logger.log('The script no longer starts rebuilds; GitHub\'s own schedule still runs.');
 }
 
-/** Runs when anything on GSB2 Hub Calendar is added, changed or removed. */
+/**
+ * Runs when anything on GSB2 Hub Calendar is added, changed or removed. Rebuilds now, and once
+ * more a few minutes later: Google's private calendar address can lag a minute or two behind, and
+ * GitHub sometimes skips publishing a build that lands right after another, so a quick change
+ * (an add then a delete) could otherwise stay wrong until the next scheduled run.
+ */
 function hubCalendarChanged() {
   const r = requestRebuild_();
   if (r !== 'started' && r !== 'no key') console.warn('Rebuild not started: ' + r);
+  if (r === 'no key') return;
+  clearFollowUp_();
+  ScriptApp.newTrigger('followUpRebuild').timeBased().after(FOLLOW_UP_MINUTES * 60 * 1000).create();
+}
+
+const FOLLOW_UP_MINUTES = 4;
+
+/** The second rebuild after a change (see hubCalendarChanged). A later change replaces it. */
+function followUpRebuild() {
+  clearFollowUp_();
+  const r = requestRebuild_();
+  if (r !== 'started' && r !== 'no key') console.warn('Follow-up rebuild not started: ' + r);
+}
+
+function clearFollowUp_() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'followUpRebuild')
+    .forEach(t => ScriptApp.deleteTrigger(t));
 }
 
 /** Asks GitHub to run the website's build now. GitHub drops an older run still in progress. */

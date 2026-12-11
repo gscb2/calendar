@@ -4,11 +4,15 @@
 //   HUB_ICS_URL   the calendar's "Secret address in iCal format" (a secret: never log it)
 //   HUB_ICS_FILE  a local .ics file instead of the URL (for testing)
 //   FEED_TOKEN    random string; the members' subscribe feed is served at /feed/<FEED_TOKEN>.ics
-//   SITE_URL      the site's public base URL, e.g. https://gsb2hub.github.io/calendar
+//   SITE_URL      no longer used: the subscribe link now lives in the hub script (FEED_URL)
 //   ADD_URL       the hub script's web app address; the page's own Add an event form posts here (optional)
-//   GOOGLE_CLIENT_ID  the hub's Google sign-in key (the same one the hub feed uses); members sign in with it to add or edit
+//   GOOGLE_CLIENT_ID  the hub's Google sign-in key (the same one the hub feed uses); members sign in with it to see, add or edit events
 //
-// Output: dist/ with index.html, feed/<FEED_TOKEN>.ics, robots.txt and the icons from public/.
+// Output: dist/ with index.html, feed/<FEED_TOKEN>.ics, feed/<FEED_TOKEN>.json, robots.txt and the icons from public/.
+//
+// The page itself holds no events and no feed link: it is only for signed-in hub members. After a member signs in,
+// the hub script checks them against the member sheet and hands back the feed link; the page then reads the events
+// from feed/<FEED_TOKEN>.json, which sits beside the subscribe feed at the same unguessable address.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -174,15 +178,19 @@ function feed(events) {
 }
 
 // 5. Page ----------------------------------------------------------------------
-function page(events, feedUrl) {
+// The page carries only its settings: no events and no feed link, so nothing private is in its source.
+const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+function page() {
   const tpl = fs.readFileSync(path.join(ROOT, "src", "template.html"), "utf8");
-  const pub = events.map(({ uid, start, end, allDay, ...rest }) => rest);
-  const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-  const built = partsIn(new Date(), TZ);
-  const config = { feed: feedUrl, add: env("ADD_URL"), client: env("GOOGLE_CLIENT_ID"), built: `${built.d} ${built.t}` };
-  const html = tpl.replace("/*__EVENTS__*/[]", json(pub)).replace("/*__CONFIG__*/{}", json(config));
-  if (html.includes("__EVENTS__") || html.includes("__CONFIG__")) fail("template placeholders were not filled.");
+  const config = { add: env("ADD_URL"), client: env("GOOGLE_CLIENT_ID") };
+  const html = tpl.replace("/*__CONFIG__*/{}", json(config));
+  if (html.includes("__CONFIG__")) fail("template placeholder was not filled.");
   return html;
+}
+// What the page shows once a member has signed in.
+function pageData(events) {
+  const built = partsIn(new Date(), TZ);
+  return JSON.stringify({ built: `${built.d} ${built.t}`, events: events.map(({ uid, start, end, allDay, ...rest }) => rest) });
 }
 
 // 6. Run -----------------------------------------------------------------------
@@ -192,18 +200,18 @@ try { data = ical.sync.parseICS(text); } catch (e) { fail("could not read the ca
 const events = toEvents(data);
 
 const token = env("FEED_TOKEN");
-if (token && !/^[A-Za-z0-9_-]{16,}$/.test(token)) fail("FEED_TOKEN must be at least 16 letters, digits, - or _.");
-const site = env("SITE_URL").replace(/\/+$/, "");
-const feedUrl = token && site ? `${site}/feed/${token}.ics` : "";
+if (!token) fail("FEED_TOKEN is not set. Members see events only through it (see HANDOVER.md).");
+if (!/^[A-Za-z0-9_-]{16,}$/.test(token)) fail("FEED_TOKEN must be at least 16 letters, digits, - or _.");
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, "feed"), { recursive: true });
-fs.writeFileSync(path.join(DIST, "index.html"), page(events, feedUrl));
-if (token) fs.writeFileSync(path.join(DIST, "feed", `${token}.ics`), feed(events));
+fs.writeFileSync(path.join(DIST, "index.html"), page());
+fs.writeFileSync(path.join(DIST, "feed", `${token}.ics`), feed(events));
+fs.writeFileSync(path.join(DIST, "feed", `${token}.json`), pageData(events));
 fs.writeFileSync(path.join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n");
 fs.writeFileSync(path.join(DIST, ".nojekyll"), "");
 // Icons and the web manifest are plain files in public/; copy them as they are.
 for (const f of fs.readdirSync(path.join(ROOT, "public"))) fs.copyFileSync(path.join(ROOT, "public", f), path.join(DIST, f));
 
 const upcoming = events.filter((e) => (e.d2 || e.d) >= partsIn(new Date(), TZ).d).length;
-console.log(`Built ${events.length} events (${upcoming} upcoming)${token ? " and the members' feed" : "; no FEED_TOKEN, so no subscribe feed"}.`);
+console.log(`Built ${events.length} events (${upcoming} upcoming), the members' feed and the page's data.`);

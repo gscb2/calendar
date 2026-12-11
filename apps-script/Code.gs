@@ -144,10 +144,13 @@ function auth_(token) {
   return { ok: true, email: who.email, name: (m.name || who.gname || who.email).slice(0, 80) };
 }
 
-/** Active members from the "GSB2 Hub Members" sheet, keyed by email. */
+/** Members allowed into the hub's internal portal, from the "GSB2 Hub Members" sheet, keyed by email.
+ *  The column is the first header containing "portal" (now "Hub internal portal", Yes/No), else one called "Status".
+ *  Yes or Y lets someone in (Active still does, from the old Status column); anything else, blank included, doesn't.
+ *  The "Hub Status" column is not used. The hub updates script uses the same rule. */
 function members_(fresh) {
   const cache = CacheService.getScriptCache();
-  const hit = !fresh && cache.get('members');
+  const hit = !fresh && cache.get('portal_members');
   if (hit) return JSON.parse(hit);
   const id = PropertiesService.getScriptProperties().getProperty('MEMBERS_SHEET_ID');
   const out = {};
@@ -155,15 +158,17 @@ function members_(fresh) {
     const book = SpreadsheetApp.openById(id);
     const data = (book.getSheetByName('Members') || book.getSheets()[0]).getDataRange().getValues();
     const head = (data[0] || []).map(c => String(c).trim().toLowerCase());
-    const ce = head.indexOf('email'), cn = head.indexOf('name'), cs = head.indexOf('status');
+    const ce = head.indexOf('email'), cn = head.indexOf('name');
+    let cs = head.findIndex(h => h.includes('portal'));
+    if (cs < 0) cs = head.indexOf('status');
     data.slice(1).forEach(r => {
       const email = normEmail_(r[ce]);
       const status = cs >= 0 ? String(r[cs] || '').trim() : '';
-      if (!email.includes('@') || !/^active$/i.test(status)) return; // only Active gets in; blank counts as Inactive
+      if (!email.includes('@') || !/^(yes|y|active)$/i.test(status)) return; // only Yes gets in; blank counts as No
       out[email] = { name: cn >= 0 ? String(r[cn] || '').trim() : '' };
     });
   }
-  cache.put('members', JSON.stringify(out), 600);   // a new member gets in at once; a removed one within 10 minutes
+  cache.put('portal_members', JSON.stringify(out), 600);   // a new member gets in at once; a removed one within 10 minutes
   return out;
 }
 

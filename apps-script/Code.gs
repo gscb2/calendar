@@ -439,12 +439,18 @@ function wanted_(s) {
   return COPY_ACCEPTED_INVITES && !!me && me.responseStatus === 'accepted';
 }
 
-/** A finished one-off event is left alone (no new copies of the past). */
+/** A finished event is left alone (no new copies of the past): a one-off that has ended, or a series whose last date has passed. */
 function over_(s) {
-  if (s.recurrence) return false;
+  if (s.recurrence) {
+    const u = s.recurrence.join('\n').match(/UNTIL=(\d{4})(\d{2})(\d{2})/);
+    return !!u && new Date(u[1] + '-' + u[2] + '-' + u[3] + 'T23:59:59Z').getTime() < Date.now() - 864e5;
+  }
   const end = s.end && (s.end.dateTime || s.end.date);
   return !!end && new Date(end).getTime() < Date.now() - 864e5;
 }
+
+/** Repeating copies always repeat like the original, even where the rest of the copy keeps its own wording. */
+const sameRule_ = (c, s) => JSON.stringify(c.recurrence || []) === JSON.stringify(s.recurrence || []);
 
 /** The meeting link on a main-calendar event: Google Meet or any other video link. */
 function linkOf_(s) {
@@ -499,7 +505,7 @@ function findCopy_(s) {
   let first = s;
   if (s.recurrence) {
     first = (Calendar.Events.instances(SOURCE_CALENDAR, s.id, { timeMin: new Date().toISOString(), maxResults: 1 }).items || [])[0];
-    if (!first) return { copy: null };
+    if (!first) return { copy: null, ended: true };
   }
   const at = first.start.dateTime || first.start.date, to = first.end.dateTime || first.end.date;
   const t0 = new Date(at).getTime();
@@ -524,8 +530,8 @@ function findCopy_(s) {
 function copyOne_(s) {
   const found = findCopy_(s);
   const copy = found.copy;
-  if (!wanted_(s) || over_(s)) {
-    if (copy && !found.adopted && !over_(s)) { Calendar.Events.remove(CALENDAR_ID, copy.id); return 'removed'; }
+  if (!wanted_(s) || over_(s) || found.ended) {
+    if (copy && !found.adopted && wanted_(s) === false && !over_(s)) { Calendar.Events.remove(CALENDAR_ID, copy.id); return 'removed'; }
     return 'skipped';
   }
   if (found.unclear) Logger.log('Two hub events share the time of "' + s.summary + '"; adding a fresh copy instead of guessing.');
@@ -545,15 +551,17 @@ function copyOne_(s) {
     return 'added';
   }
 
-  // Adopted hand copy: keep it exactly as the team wrote it; changes from now on follow.
+  // Adopted hand copy: keep its title, place and notes as the team wrote them; changes from now on follow.
   if (found.adopted) {
-    Calendar.Events.patch({ extendedProperties: { private: mark } }, CALENDAR_ID, copy.id);
+    const patch = { extendedProperties: { private: mark } };
+    if (s.recurrence && !sameRule_(copy, s)) { patch.start = s.start; patch.end = s.end; patch.recurrence = s.recurrence; }
+    Calendar.Events.patch(patch, CALENDAR_ID, copy.id);
     return 'adopted';
   }
 
   let old = {};
   try { old = JSON.parse((copy.extendedProperties.private || {}).gsb2Sig || '{}'); } catch (e) { old = {}; }
-  const changed = SIG_FIELDS.filter(f => old[f] !== sig[f]);
+  const changed = SIG_FIELDS.filter(f => old[f] !== sig[f] || (f === 'when' && s.recurrence && !sameRule_(copy, s)));
   if (!changed.length) return 'unchanged';
   const has = f => changed.indexOf(f) >= 0;
   const patch = { extendedProperties: { private: mark } };

@@ -512,7 +512,12 @@ function over_(s) {
 }
 
 /** Repeating copies always repeat like the original, even where the rest of the copy keeps its own wording. */
-const sameRule_ = (c, s) => JSON.stringify(c.recurrence || []) === JSON.stringify(s.recurrence || []);
+// Google may store the same rule with its parts in another order, so compare the parts, not the text.
+const ruleKey_ = (e) => (e.recurrence || []).map(r => {
+  const i = r.indexOf(':');
+  return r.slice(0, i + 1) + r.slice(i + 1).split(';').sort().join(';');
+}).sort().join('|');
+const sameRule_ = (c, s) => ruleKey_(c) === ruleKey_(s);
 
 /** The meeting link on a main-calendar event: Google Meet or any other video link. */
 function linkOf_(s) {

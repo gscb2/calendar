@@ -55,7 +55,8 @@ Leads often create hub events on the hub account's main calendar, where invites 
 - **Events copied by hand earlier** are adopted the first time, not duplicated: an event on GSB2 Hub Calendar at exactly the same time (and repeating if the original repeats) is taken as its copy. Its title, place and notes stay as written; its dates follow the original.
 - **Timing:** a change on the main calendar is usually copied within a minute or so (a 15-minute timer catches anything Google's change notice misses), then shows at the site's next rebuild.
 - **Turn on:** in the script project, Services (+) > Google Calendar API > Add. Then choose **setupAutoCopy**, press Run, and allow what Google asks. **Turn off:** choose **stopAutoCopy** and press Run; copies already made stay.
-- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run after each change and every 15 minutes, and Triggers shows two: one "From calendar" and one time-based.
+- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run after each change and every 15 minutes, and Triggers shows three: two "From calendar" (`copyFromMainCalendar`, `hubCalendarChanged`) and one time-based.
+- **If an event doesn't copy:** open that run on the Executions page. A "Could not copy one event" line says why. The script tries that event again on every run until it works, so fix the cause (or the event) and it catches up by itself.
 
 ## Secrets and settings (GitHub repository > Settings)
 

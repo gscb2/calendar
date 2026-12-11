@@ -12,15 +12,16 @@ those two accounts and gets the whole thing.
 | Piece | Where it lives | Who owns it |
 |---|---|---|
 | **GSB2 Hub Calendar**: the one source of truth | Google Calendar | Hub Google account |
-| **Auto-copy from the main calendar**: events on the hub account's own calendar are copied onto GSB2 Hub Calendar every 15 minutes | The same script (`apps-script/Code.gs`), on a 15-minute timer | Hub Google account |
+| **Auto-copy from the main calendar**: events on the hub account's own calendar are copied onto GSB2 Hub Calendar within a minute or so of any change | The same script (`apps-script/Code.gs`), run by a calendar-change trigger plus a 15-minute backup timer | Hub Google account |
 | **Add an event form**: members add events here, on the site itself | The page's own form, which sends entries to a small script (`apps-script/Code.gs`) running as a web app | Hub Google account |
 | **The website and the subscribe feed** | GitHub Pages, built by `.github/workflows/deploy.yml` | Hub GitHub account |
+| **Instant rebuild**: the script starts the website's build whenever GSB2 Hub Calendar changes | The same script, using a GitHub key saved as `GITHUB_TOKEN` in its Script Properties | Hub Google account (key from the hub GitHub account) |
 
 How an event flows:
 
-1. A lead adds it in Google Calendar (on GSB2 Hub Calendar, or on the hub account's main calendar, from which it is copied within 15 minutes), or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
-2. Every 5 minutes (GitHub sometimes runs it a few minutes late), GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
-3. The page and every subscribed calendar show the event within about an hour. Subscribed apps check every hour or so.
+1. A lead adds it in Google Calendar (on GSB2 Hub Calendar, or on the hub account's main calendar, from which it is copied within a minute or so), or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
+2. Within a minute or so the script asks GitHub to rebuild, and GitHub reads the calendar through its **secret iCal address** and rebuilds the page and the members' feed. GitHub's own 5-minute schedule is a backup only: it often runs late or skips.
+3. The page shows the event once that rebuild finishes, usually within two or three minutes of the change (Actions > Run workflow rebuilds at once by hand). Subscribed calendars show it when the app next checks: the feed asks for every 15 minutes, which Apple Calendar follows, while Google Calendar checks on its own schedule, often every few hours.
 
 The calendar itself is **private**. Only people with the site link or the feed link can see the events. Search engines are told not to list the site.
 
@@ -52,9 +53,9 @@ Leads often create hub events on the hub account's main calendar, where invites 
 - **Changes follow:** when something changes on the main calendar (title, time, place, meeting link or notes), that part is written onto the copy. Anything else on the copy, including edits made from the site, stays as it is. A cancelled or declined event's copy is removed, and so is one date of a repeating event.
 - **Safe for everything else:** copies carry a hidden marker, and only marked copies are ever changed or removed. Events added on GSB2 Hub Calendar directly or by members are never touched.
 - **Events copied by hand earlier** are adopted the first time, not duplicated: an event on GSB2 Hub Calendar at exactly the same time (and repeating if the original repeats) is taken as its copy. Its title, place and notes stay as written; its dates follow the original.
-- **Timing:** up to 15 minutes to copy, then the site's next 5-minute rebuild.
+- **Timing:** a change on the main calendar is usually copied within a minute or so (a 15-minute timer catches anything Google's change notice misses), then shows at the site's next rebuild.
 - **Turn on:** in the script project, Services (+) > Google Calendar API > Add. Then choose **setupAutoCopy**, press Run, and allow what Google asks. **Turn off:** choose **stopAutoCopy** and press Run; copies already made stay.
-- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run every 15 minutes, and Triggers shows the timer.
+- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run after each change and every 15 minutes, and Triggers shows two: one "From calendar" and one time-based.
 
 ## Secrets and settings (GitHub repository > Settings)
 
@@ -67,6 +68,12 @@ Leads often create hub events on the hub account's main calendar, where invites 
 
 Never paste the secret address into code, a chat, an email or a document.
 
+The script also keeps one key of its own, in script.google.com > the project > Project Settings > Script Properties:
+
+| Name | What it is |
+|---|---|
+| `GITHUB_TOKEN` | Lets the script start the website's rebuild. Make it signed in to the hub GitHub account: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Repository access: **Only select repositories** > `gscb2/calendar`. Permissions: **Actions: Read and write** (nothing else). Pick the longest expiry offered. Paste the token straight into the property; never into a chat, email or document. When it expires, make a new one and replace the value. |
+
 ## First-time setup (once)
 
 1. **Hub GitHub account:** create a GitHub account with the hub's Gmail address.
@@ -74,11 +81,13 @@ Never paste the secret address into code, a chat, an email or a document.
 3. **Pages:** in the repository, go to Settings > Pages and set Source to **GitHub Actions**.
 4. **Secrets and variable:** in the repository, go to Settings > Secrets and variables > Actions. Add `HUB_ICS_URL` and `FEED_TOKEN` as secrets, and `ADD_URL` as a variable once you have it.
 5. **Form:** signed in as the hub Google account, open script.google.com and create a new project. Paste `apps-script/Code.gs` in and save. In Project Settings (gear icon) > Script Properties, add `GOOGLE_CLIENT_ID` (the `clientId` in the hub feed's `updates/config.js`) and `MEMBERS_SHEET_ID` (the long ID in the "GSB2 Hub Members" sheet's link). Then choose **setup**, press **Run**, and allow what Google asks: managing the hub calendars, reading the member sheet and checking Google sign-ins. Last, choose Deploy > New deployment > Web app, with Execute as **Me** and Who has access **Anyone**, press Deploy, and copy the Web app URL into `ADD_URL`. "Anyone" only lets the site send an add or edit with a member's Google sign-in; it doesn't open the hub account, and anyone not on the member list is turned away.
-6. **First build:** in the repository, open Actions > "Build and publish the hub calendar" > **Run workflow**. The site's address appears on the run page and under Settings > Pages.
+6. **Instant rebuild:** add `GITHUB_TOKEN` to the script's Script Properties as above, then choose **setupRebuild** and press **Run**. The log says whether its test rebuild started.
+7. **First build:** in the repository, open Actions > "Build and publish the hub calendar" > **Run workflow**. The site's address appears on the run page and under Settings > Pages.
 
 ## Everyday jobs
 
 - **Refresh right now:** Actions > Run workflow.
+- **Site stopped updating on its own:** the `GITHUB_TOKEN` key has probably expired. Make a new one (see Secrets and settings), replace the value, and run **setupRebuild** again.
 - **Feed link leaked:** change `FEED_TOKEN` and run the workflow. The old feed link stops working, and members need the new link from the page's Add To Calendar button.
 - **Secret address leaked:** in Google Calendar's Integrate calendar section, use **Reset** next to the secret address. Then update `HUB_ICS_URL`.
 - **Let someone add events, or stop them:** add, remove or change their row in the "GSB2 Hub Members" sheet (the same list the hub feed uses). There is no passcode to share or change.

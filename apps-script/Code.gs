@@ -543,7 +543,8 @@ function sigOf_(s) {
   const h = v => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(v))).slice(0, 10);
   return {
     title: h(s.summary || ''),
-    when: h([s.start, s.end, s.recurrence || null]),
+    // Google returns the time fields in no fixed order, so take them out one by one rather than hashing the raw object.
+    when: h([[s.start, s.end].map(t => t ? [t.dateTime || '', t.date || '', t.timeZone || ''] : null), ruleKey_(s)]),
     place: h(s.location || ''),
     link: h(linkOf_(s)),
     notes: h(notesOf_(s)),

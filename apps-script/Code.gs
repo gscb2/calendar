@@ -144,7 +144,7 @@ function members_(fresh) {
     data.slice(1).forEach(r => {
       const email = normEmail_(r[ce]);
       const status = cs >= 0 ? String(r[cs] || '').trim() : '';
-      if (!email.includes('@') || (status && !/^active$/i.test(status))) return;
+      if (!email.includes('@') || !/^active$/i.test(status)) return; // only Active gets in; blank counts as Inactive
       out[email] = { name: cn >= 0 ? String(r[cn] || '').trim() : '' };
     });
   }

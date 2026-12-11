@@ -8,7 +8,7 @@
 //   ADD_URL       the hub script's web app address; the page's own Add an event form posts here (optional)
 //   GOOGLE_CLIENT_ID  the hub's Google sign-in key (the same one the hub feed uses); members sign in with it to add or edit
 //
-// Output: dist/ with index.html, feed/<FEED_TOKEN>.ics and robots.txt.
+// Output: dist/ with index.html, feed/<FEED_TOKEN>.ics, robots.txt and the icons from public/.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -202,6 +202,8 @@ fs.writeFileSync(path.join(DIST, "index.html"), page(events, feedUrl));
 if (token) fs.writeFileSync(path.join(DIST, "feed", `${token}.ics`), feed(events));
 fs.writeFileSync(path.join(DIST, "robots.txt"), "User-agent: *\nDisallow: /\n");
 fs.writeFileSync(path.join(DIST, ".nojekyll"), "");
+// Icons and the web manifest are plain files in public/; copy them as they are.
+for (const f of fs.readdirSync(path.join(ROOT, "public"))) fs.copyFileSync(path.join(ROOT, "public", f), path.join(DIST, f));
 
 const upcoming = events.filter((e) => (e.d2 || e.d) >= partsIn(new Date(), TZ).d).length;
 console.log(`Built ${events.length} events (${upcoming} upcoming)${token ? " and the members' feed" : "; no FEED_TOKEN, so no subscribe feed"}.`);

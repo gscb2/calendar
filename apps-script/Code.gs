@@ -512,10 +512,11 @@ function over_(s) {
 }
 
 /** Repeating copies always repeat like the original, even where the rest of the copy keeps its own wording. */
-// Google may store the same rule with its parts in another order, so compare the parts, not the text.
+// Google may store the same rule with its parts in another order, or an end date (UNTIL) as a date on one
+// event and a date-and-time on another, so compare the parts and only the day of UNTIL.
 const ruleKey_ = (e) => (e.recurrence || []).map(r => {
   const i = r.indexOf(':');
-  return r.slice(0, i + 1) + r.slice(i + 1).split(';').sort().join(';');
+  return r.slice(0, i + 1) + r.slice(i + 1).split(';').map(p => /^UNTIL=/.test(p) ? p.slice(0, 14) : p).sort().join(';');
 }).sort().join('|');
 const sameRule_ = (c, s) => ruleKey_(c) === ruleKey_(s);
 
@@ -630,6 +631,9 @@ function copyOne_(s) {
   try { old = JSON.parse((copy.extendedProperties.private || {}).gsb2Sig || '{}'); } catch (e) { old = {}; }
   const changed = SIG_FIELDS.filter(f => old[f] !== sig[f] || (f === 'when' && s.recurrence && !sameRule_(copy, s)));
   if (!changed.length) return 'unchanged';
+  if (changed.length === 1 && changed[0] === 'when' && old.when === sig.when) {
+    Logger.log('Repeat rule differs for "' + s.summary + '": main ' + JSON.stringify(s.recurrence) + ' / copy ' + JSON.stringify(copy.recurrence));
+  }
   const has = f => changed.indexOf(f) >= 0;
   const patch = { extendedProperties: { private: mark } };
   if (has('title')) patch.summary = s.summary;

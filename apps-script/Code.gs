@@ -631,9 +631,7 @@ function copyOne_(s) {
   try { old = JSON.parse((copy.extendedProperties.private || {}).gsb2Sig || '{}'); } catch (e) { old = {}; }
   const changed = SIG_FIELDS.filter(f => old[f] !== sig[f] || (f === 'when' && s.recurrence && !sameRule_(copy, s)));
   if (!changed.length) return 'unchanged';
-  if (changed.length === 1 && changed[0] === 'when' && old.when === sig.when) {
-    Logger.log('Repeat rule differs for "' + s.summary + '": main ' + JSON.stringify(s.recurrence) + ' / copy ' + JSON.stringify(copy.recurrence));
-  }
+  Logger.log('Updated the copy of "' + s.summary + '": ' + changed.join(', '));
   const has = f => changed.indexOf(f) >= 0;
   const patch = { extendedProperties: { private: mark } };
   if (has('title')) patch.summary = s.summary;
@@ -659,15 +657,21 @@ function copyOverride_(s) {
   }
   if (s.end && new Date(s.end.dateTime || s.end.date).getTime() < Date.now() - 864e5) return 'skipped';
   const master = Calendar.Events.get(SOURCE_CALENDAR, s.recurringEventId);
-  const patch = { start: s.start, end: s.end };
-  if ((s.summary || '') !== (master.summary || '')) patch.summary = s.summary;
-  if ((s.location || '') !== (master.location || '')) patch.location = s.location || '';
+  const inst = Calendar.Events.get(CALENDAR_ID, id);
+  // Only what differs from the copy's date as it stands, so a full pass leaves an unchanged date alone.
+  const at = t => t ? new Date(t.dateTime || t.date).getTime() + (t.date ? 'd' : 't') : '';
+  const patch = {};
+  if (at(s.start) !== at(inst.start) || at(s.end) !== at(inst.end)) { patch.start = s.start; patch.end = s.end; }
+  if ((s.summary || '') !== (master.summary || '') && (inst.summary || '') !== (s.summary || '')) patch.summary = s.summary;
+  if ((s.location || '') !== (master.location || '') && (inst.location || '') !== (s.location || '')) patch.location = s.location || '';
   if (notesOf_(s) !== notesOf_(master) || linkOf_(s) !== linkOf_(master)) {
-    const inst = Calendar.Events.get(CALENDAR_ID, id);
-    patch.description = describe_(inst.description, linkOf_(s), notesOf_(s),
+    const d = describe_(inst.description, linkOf_(s), notesOf_(s),
       linkOf_(s) !== linkOf_(master), notesOf_(s) !== notesOf_(master));
+    if (d !== (inst.description || '')) patch.description = d;
   }
+  if (!Object.keys(patch).length) return 'unchanged';
   Calendar.Events.patch(patch, CALENDAR_ID, id);
+  Logger.log('Updated one date of "' + (s.summary || master.summary) + '": ' + Object.keys(patch).join(', '));
   return 'updated';
 }
 

@@ -367,8 +367,15 @@ function hubCalendarChanged() {
   const r = requestRebuild_();
   if (r !== 'started' && r !== 'no key') console.warn('Rebuild not started: ' + r);
   if (r === 'no key') return;
-  clearFollowUp_();
-  ScriptApp.newTrigger('followUpRebuild').timeBased().after(FOLLOW_UP_MINUTES * 60 * 1000).create();
+  // One change can fire this several times at once; the lock keeps it to a single follow-up.
+  const lock = LockService.getUserLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    clearFollowUp_();
+    ScriptApp.newTrigger('followUpRebuild').timeBased().after(FOLLOW_UP_MINUTES * 60 * 1000).create();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 const FOLLOW_UP_MINUTES = 4;

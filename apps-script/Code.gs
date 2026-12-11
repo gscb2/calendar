@@ -11,6 +11,9 @@
  * the "GSB2 Hub Members" sheet. Only active members get in; their name in that sheet goes on the
  * event as "Added by" or "Edited by". Viewing the calendar stays open to everyone.
  *
+ * It also copies events from the hub account's main calendar onto the hub calendar every 15 minutes
+ * (see "auto-copy" below and HANDOVER.md).
+ *
  * One-time setup (see HANDOVER.md for the full steps):
  *   1. Signed in as the hub account, open script.google.com and create a new project.
  *   2. Paste this file in as Code.gs and save.
@@ -318,4 +321,290 @@ function editSeries_(ev, uid, title, times, location, link, details, name) {
   }
   Calendar.Events.patch(patch, CALENDAR_ID, id);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- auto-copy from the hub's main calendar
+/*
+ * Every 15 minutes, events on the hub account's main calendar are copied onto GSB2 Hub Calendar,
+ * without guests, so members see them on the website and in their subscription.
+ *
+ * What copies: events the hub account creates, and (if COPY_ACCEPTED_INVITES is true) invites it
+ * has said Yes to. Private events, declined or unanswered invites, and Google's automatic events
+ * (out of office, focus time, birthdays, events from Gmail) never copy.
+ *
+ * How changes follow: when an event changes on the main calendar, the parts that changed there
+ * (title, time, place, meeting link, notes) are written onto its copy; everything else on the copy
+ * stays as it is, so the "Type:" line and any wording the team added survive. A cancelled or
+ * declined event's copy is removed. Copies are marked privately (extended properties), so only
+ * copies are ever changed or removed; events added by members or by hand are never touched.
+ *
+ * Events copied by hand before this was switched on are adopted, not duplicated: the first time,
+ * an event on GSB2 Hub Calendar at exactly the same time (and repeating if the original repeats)
+ * is taken to be its copy, even if the title differs.
+ *
+ * Needs the Google Calendar API service: Services (+) > Google Calendar API > Add.
+ * Turn on: choose setupAutoCopy and press Run. Turn off: choose stopAutoCopy and press Run.
+ */
+const COPY_ACCEPTED_INVITES = true;
+const SOURCE_CALENDAR = 'primary';
+const COPY_TYPE = 'Hub meeting';   // the "Type:" line a brand new copy gets
+const SYNC_TOKEN_KEY = 'COPY_SYNC_TOKEN';
+const SIG_FIELDS = ['title', 'when', 'place', 'link', 'notes'];
+
+/** Checks the Calendar service, copies everything once, then copies changes every 15 minutes. */
+function setupAutoCopy() {
+  if (typeof Calendar === 'undefined') {
+    throw new Error('Add the Google Calendar API first: Services (+) > Google Calendar API > Add. Then run setupAutoCopy again.');
+  }
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'copyFromMainCalendar')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  PropertiesService.getScriptProperties().deleteProperty(SYNC_TOKEN_KEY);
+  const n = copyFromMainCalendar();
+  ScriptApp.newTrigger('copyFromMainCalendar').timeBased().everyMinutes(15).create();
+  Logger.log('Auto-copy is on. First pass: ' + JSON.stringify(n) + '. It runs again every 15 minutes.');
+}
+
+/** Stops the 15-minute copy. Copies already made stay on the hub calendar. */
+function stopAutoCopy() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'copyFromMainCalendar')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  PropertiesService.getScriptProperties().deleteProperty(SYNC_TOKEN_KEY);
+  Logger.log('Auto-copy is off. Existing copies were left as they are.');
+}
+
+/** One pass: reads what changed on the main calendar since last time and updates the copies. */
+function copyFromMainCalendar() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return { skipped: 'already running' };
+  try {
+    const props = PropertiesService.getScriptProperties();
+    let token = props.getProperty(SYNC_TOKEN_KEY);
+    let items, nextToken;
+    try {
+      ({ items, nextToken } = listSource_(token));
+    } catch (err) {
+      if (!token || !/410|sync token|fullSyncRequired/i.test(String(err))) throw err;
+      token = null;                                     // Google asked for a fresh start
+      ({ items, nextToken } = listSource_(null));
+    }
+    const full = !token;
+    const n = { added: 0, adopted: 0, updated: 0, removed: 0, unchanged: 0, skipped: 0 };
+    const seen = {};
+    const masters = items.filter(s => !s.recurringEventId);   // whole events first, then one-date changes
+    const overrides = items.filter(s => s.recurringEventId);
+    masters.concat(overrides).forEach(s => {
+      if (!s.recurringEventId && wanted_(s)) seen[s.id] = true;   // keeps its copy even if this pass trips on it
+      try {
+        const r = s.recurringEventId ? copyOverride_(s) : copyOne_(s);
+        n[r] = (n[r] || 0) + 1;
+      } catch (err) {
+        Logger.log('Could not copy one event (' + (s.summary || s.id) + '): ' + err);
+      }
+    });
+    if (full) n.removed += pruneCopies_(seen);
+    if (nextToken) props.setProperty(SYNC_TOKEN_KEY, nextToken);
+    return n;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Main-calendar events: everything since the last pass, or (first time) everything not yet over. */
+function listSource_(token) {
+  const items = [];
+  let pageToken, nextToken;
+  do {
+    const q = { maxResults: 250, showDeleted: true, singleEvents: false, pageToken: pageToken };
+    if (token) q.syncToken = token;
+    else q.timeMin = new Date(Date.now() - 864e5).toISOString();
+    const res = Calendar.Events.list(SOURCE_CALENDAR, q);
+    (res.items || []).forEach(i => items.push(i));
+    pageToken = res.nextPageToken;
+    nextToken = res.nextSyncToken || nextToken;
+  } while (pageToken);
+  return { items: items, nextToken: nextToken };
+}
+
+/** Should this main-calendar event be on the hub calendar? */
+function wanted_(s) {
+  if (!s || s.status === 'cancelled') return false;
+  if (s.eventType && s.eventType !== 'default') return false;          // out of office, focus time, birthdays, from Gmail
+  if (s.visibility === 'private' || s.visibility === 'confidential') return false;
+  if (!s.summary || !String(s.summary).trim()) return false;
+  const me = (s.attendees || []).filter(a => a.self)[0];
+  const mine = (s.organizer && s.organizer.self) || (s.creator && s.creator.self && !me);
+  if (mine) return !(me && me.responseStatus === 'declined');
+  return COPY_ACCEPTED_INVITES && !!me && me.responseStatus === 'accepted';
+}
+
+/** A finished one-off event is left alone (no new copies of the past). */
+function over_(s) {
+  if (s.recurrence) return false;
+  const end = s.end && (s.end.dateTime || s.end.date);
+  return !!end && new Date(end).getTime() < Date.now() - 864e5;
+}
+
+/** The meeting link on a main-calendar event: Google Meet or any other video link. */
+function linkOf_(s) {
+  const v = s.conferenceData && (s.conferenceData.entryPoints || []).filter(p => p.entryPointType === 'video')[0];
+  const link = (v && v.uri) || s.hangoutLink || '';
+  return /^https:\/\/[^\s<>"]+$/i.test(link) ? link : '';
+}
+
+/** Notes without Google's automatic "Join with Google Meet" block. */
+function notesOf_(s) {
+  return String(s.description || '')
+    .replace(/-::~:~::~[\s\S]*?::~:~::-/g, '')
+    .replace(/^\s+|\s+$/g, '');
+}
+
+/** The parts of a main-calendar event that are copied, each as a short fingerprint. */
+function sigOf_(s) {
+  const h = v => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(v))).slice(0, 10);
+  return {
+    title: h(s.summary || ''),
+    when: h([s.start, s.end, s.recurrence || null]),
+    place: h(s.location || ''),
+    link: h(linkOf_(s)),
+    notes: h(notesOf_(s)),
+  };
+}
+
+/** Puts the meeting link and notes into a copy's description, keeping its own header lines. */
+function describe_(old, link, notes, setLink, setNotes) {
+  const lines = String(old || '').split('\n');
+  let i = 0;
+  while (i < lines.length && META_LINE.test(lines[i])) i++;
+  let header = lines.slice(0, i), body = lines.slice(i);
+  if (body.length && !body[0].trim()) body = body.slice(1);
+  if (!header.some(l => /^\s*type\s*:/i.test(l)) && !old) header.unshift('Type: ' + COPY_TYPE);
+  if (setLink) {
+    header = header.filter(l => !/^\s*meeting link\s*:/i.test(l));
+    if (link) header.push('Meeting link: ' + link);
+  }
+  if (setNotes) body = notes ? notes.split('\n') : (old ? body : []);
+  return header.concat(body.length ? [''].concat(body) : []).join('\n').trim();
+}
+
+/** Finds the copy of a main-calendar event: one already marked, or a hand copy at exactly the same time. */
+function findCopy_(s) {
+  const marked = Calendar.Events.list(CALENDAR_ID, { privateExtendedProperty: 'gsb2SrcId=' + s.id, showDeleted: false, maxResults: 5 }).items || [];
+  const live = marked.filter(c => c.status !== 'cancelled');
+  if (live.length) return { copy: live[0], adopted: false };
+  if (!wanted_(s)) return { copy: null };
+
+  // Hand copy: the next date of the original, at the same start and end on the hub calendar.
+  let first = s;
+  if (s.recurrence) {
+    first = (Calendar.Events.instances(SOURCE_CALENDAR, s.id, { timeMin: new Date().toISOString(), maxResults: 1 }).items || [])[0];
+    if (!first) return { copy: null };
+  }
+  const at = first.start.dateTime || first.start.date, to = first.end.dateTime || first.end.date;
+  const t0 = new Date(at).getTime();
+  const same = (a, b) => !!a && !!b && new Date(a.dateTime || a.date).getTime() === new Date(b.dateTime || b.date).getTime() && !!a.date === !!b.date;
+  const cands = (Calendar.Events.list(CALENDAR_ID, {
+    singleEvents: true, showDeleted: false, maxResults: 50,
+    timeMin: new Date(t0 - 60e3).toISOString(), timeMax: new Date(t0 + 60e3).toISOString(),
+  }).items || []).filter(c => c.status !== 'cancelled' && same(c.start, first.start) && same(c.end, first.end) &&
+    !!c.recurringEventId === !!s.recurrence &&
+    !(c.extendedProperties && c.extendedProperties.private && c.extendedProperties.private.gsb2SrcId));
+  if (!cands.length) return { copy: null };
+  const words = t => String(t || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  const sw = words(s.summary);
+  const score = c => words(c.summary).filter(w => sw.indexOf(w) >= 0).length;
+  cands.sort((a, b) => score(b) - score(a));
+  if (cands.length > 1 && score(cands[0]) === score(cands[1])) return { copy: null, unclear: true };
+  const pick = cands[0];
+  return { copy: pick.recurringEventId ? Calendar.Events.get(CALENDAR_ID, pick.recurringEventId) : pick, adopted: true };
+}
+
+/** Adds, updates or removes the copy of one main-calendar event. Returns what it did. */
+function copyOne_(s) {
+  const found = findCopy_(s);
+  const copy = found.copy;
+  if (!wanted_(s) || over_(s)) {
+    if (copy && !found.adopted && !over_(s)) { Calendar.Events.remove(CALENDAR_ID, copy.id); return 'removed'; }
+    return 'skipped';
+  }
+  if (found.unclear) Logger.log('Two hub events share the time of "' + s.summary + '"; adding a fresh copy instead of guessing.');
+  const sig = sigOf_(s);
+  const mark = { gsb2Copy: '1', gsb2SrcId: s.id, gsb2Sig: JSON.stringify(sig) };
+
+  if (!copy) {
+    Calendar.Events.insert({
+      summary: s.summary,
+      start: s.start, end: s.end, recurrence: s.recurrence,
+      location: s.location || (linkOf_(s) ? 'Online' : ''),
+      description: describe_('', linkOf_(s), notesOf_(s), true, true),
+      transparency: s.transparency,
+      reminders: { useDefault: true },
+      extendedProperties: { private: mark },
+    }, CALENDAR_ID);
+    return 'added';
+  }
+
+  // Adopted hand copy: keep it exactly as the team wrote it; changes from now on follow.
+  if (found.adopted) {
+    Calendar.Events.patch({ extendedProperties: { private: mark } }, CALENDAR_ID, copy.id);
+    return 'adopted';
+  }
+
+  let old = {};
+  try { old = JSON.parse((copy.extendedProperties.private || {}).gsb2Sig || '{}'); } catch (e) { old = {}; }
+  const changed = SIG_FIELDS.filter(f => old[f] !== sig[f]);
+  if (!changed.length) return 'unchanged';
+  const has = f => changed.indexOf(f) >= 0;
+  const patch = { extendedProperties: { private: mark } };
+  if (has('title')) patch.summary = s.summary;
+  if (has('when')) { patch.start = s.start; patch.end = s.end; patch.recurrence = s.recurrence || []; }
+  if (has('place')) patch.location = s.location || (linkOf_(s) ? 'Online' : '');
+  if (has('link') || has('notes')) patch.description = describe_(copy.description, linkOf_(s), notesOf_(s), has('link'), has('notes'));
+  Calendar.Events.patch(patch, CALENDAR_ID, copy.id);
+  return 'updated';
+}
+
+/** One date of a repeating main-calendar event was moved, changed, cancelled or declined. */
+function copyOverride_(s) {
+  const marked = Calendar.Events.list(CALENDAR_ID, { privateExtendedProperty: 'gsb2SrcId=' + s.recurringEventId, showDeleted: false, maxResults: 5 }).items || [];
+  const copy = marked.filter(c => c.status !== 'cancelled')[0];
+  if (!copy || !s.originalStartTime) return 'skipped';
+  const o = s.originalStartTime;
+  const suffix = o.dateTime ? Utilities.formatDate(new Date(o.dateTime), 'UTC', "yyyyMMdd'T'HHmmss'Z'") : o.date.replace(/-/g, '');
+  const id = copy.id + '_' + suffix;
+  const me = (s.attendees || []).filter(a => a.self)[0];
+  if (s.status === 'cancelled' || (me && me.responseStatus === 'declined')) {
+    try { Calendar.Events.remove(CALENDAR_ID, id); } catch (err) { if (!/404|410|deleted|Not Found/i.test(String(err))) throw err; }
+    return 'removed';
+  }
+  if (s.end && new Date(s.end.dateTime || s.end.date).getTime() < Date.now() - 864e5) return 'skipped';
+  const master = Calendar.Events.get(SOURCE_CALENDAR, s.recurringEventId);
+  const patch = { start: s.start, end: s.end };
+  if ((s.summary || '') !== (master.summary || '')) patch.summary = s.summary;
+  if ((s.location || '') !== (master.location || '')) patch.location = s.location || '';
+  if (notesOf_(s) !== notesOf_(master) || linkOf_(s) !== linkOf_(master)) {
+    const inst = Calendar.Events.get(CALENDAR_ID, id);
+    patch.description = describe_(inst.description, linkOf_(s), notesOf_(s),
+      linkOf_(s) !== linkOf_(master), notesOf_(s) !== notesOf_(master));
+  }
+  Calendar.Events.patch(patch, CALENDAR_ID, id);
+  return 'updated';
+}
+
+/** After a full pass: removes copies whose original is gone from the main calendar. */
+function pruneCopies_(seen) {
+  let removed = 0, pageToken;
+  do {
+    const res = Calendar.Events.list(CALENDAR_ID, {
+      privateExtendedProperty: 'gsb2Copy=1', showDeleted: false, singleEvents: false, maxResults: 250,
+      timeMin: new Date(Date.now() - 864e5).toISOString(), pageToken: pageToken,
+    });
+    (res.items || []).forEach(c => {
+      const src = c.extendedProperties && c.extendedProperties.private && c.extendedProperties.private.gsb2SrcId;
+      if (src && !seen[src] && c.status !== 'cancelled') { Calendar.Events.remove(CALENDAR_ID, c.id); removed++; }
+    });
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+  return removed;
 }

@@ -157,7 +157,7 @@ function feed(events) {
   const stamp = utc(new Date());
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//GSB2 Hub//Hub Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${CAL_NAME}`, `X-WR-TIMEZONE:${TZ}`, "X-WR-CALDESC:Events for members of the Global Shapers Bengaluru II hub",
-    "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"];
+    "REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M"];
   for (const ev of events) {
     const notes = [ev.who && `For: ${ev.who}`, ev.o && `Organiser: ${ev.o}`, ev.by && `Added by: ${ev.by}`, ev.n, ev.L && `Join: ${ev.L}`].filter(Boolean).join("\n\n");
     L.push("BEGIN:VEVENT", `UID:${ev.id}@gsb2-hub-calendar`, `DTSTAMP:${stamp}`);

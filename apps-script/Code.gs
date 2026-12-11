@@ -11,7 +11,7 @@
  * the "GSB2 Hub Members" sheet. Only active members get in; their name in that sheet goes on the
  * event as "Added by" or "Edited by". Viewing the calendar stays open to everyone.
  *
- * It also copies events from the hub account's main calendar onto the hub calendar every 15 minutes
+ * It also copies events from the hub account's main calendar onto the hub calendar as soon as they change
  * (see "auto-copy" below and HANDOVER.md).
  *
  * One-time setup (see HANDOVER.md for the full steps):
@@ -325,7 +325,7 @@ function editSeries_(ev, uid, title, times, location, link, details, name) {
 
 // ---------------------------------------------------------------- auto-copy from the hub's main calendar
 /*
- * Every 15 minutes, events on the hub account's main calendar are copied onto GSB2 Hub Calendar,
+ * Whenever the main calendar changes (and every 15 minutes as a backup), its events are copied onto GSB2 Hub Calendar,
  * without guests, so members see them on the website and in their subscription.
  *
  * What copies: events the hub account creates, and (if COPY_ACCEPTED_INVITES is true) invites it
@@ -351,7 +351,7 @@ const COPY_TYPE = 'Hub meeting';   // the "Type:" line a brand new copy gets
 const SYNC_TOKEN_KEY = 'COPY_SYNC_TOKEN';
 const SIG_FIELDS = ['title', 'when', 'place', 'link', 'notes'];
 
-/** Checks the Calendar service, copies everything once, then copies changes every 15 minutes. */
+/** Checks the Calendar service, copies everything once, then copies changes as they happen (15-minute backup). */
 function setupAutoCopy() {
   if (typeof Calendar === 'undefined') {
     throw new Error('Add the Google Calendar API first: Services (+) > Google Calendar API > Add. Then run setupAutoCopy again.');
@@ -361,11 +361,15 @@ function setupAutoCopy() {
     .forEach(t => ScriptApp.deleteTrigger(t));
   PropertiesService.getScriptProperties().deleteProperty(SYNC_TOKEN_KEY);
   const n = copyFromMainCalendar();
+  // Runs the moment an event on the main calendar is added, changed or removed...
+  const mainId = Calendar.Calendars.get(SOURCE_CALENDAR).id;
+  ScriptApp.newTrigger('copyFromMainCalendar').forUserCalendar(mainId).onEventUpdated().create();
+  // ...and every 15 minutes as a backup, in case Google skips a change notice.
   ScriptApp.newTrigger('copyFromMainCalendar').timeBased().everyMinutes(15).create();
-  Logger.log('Auto-copy is on. First pass: ' + JSON.stringify(n) + '. It runs again every 15 minutes.');
+  Logger.log('Auto-copy is on. First pass: ' + JSON.stringify(n) + '. It now runs whenever the main calendar changes, and every 15 minutes as a backup.');
 }
 
-/** Stops the 15-minute copy. Copies already made stay on the hub calendar. */
+/** Stops auto-copy (both the on-change and the 15-minute runs). Copies already made stay on the hub calendar. */
 function stopAutoCopy() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'copyFromMainCalendar')

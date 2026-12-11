@@ -9,7 +9,8 @@
  * Who can add and edit: hub members only. The website signs them in with Google (the same sign-in
  * as the hub feed), and this script checks that sign-in with Google and then looks the email up in
  * the "GSB2 Hub Members" sheet. Only active members get in; their name in that sheet goes on the
- * event as "Added by" or "Edited by". Viewing the calendar stays open to everyone.
+ * event as "Added by" or "Edited by". Seeing the calendar needs the same sign-in: the page holds no events, and
+ * this script hands a signed-in member the feed link (Script Property FEED_URL) that the page reads them from.
  *
  * It also copies events from the hub account's main calendar onto the hub calendar as soon as they change
  * (see "auto-copy" below and HANDOVER.md).
@@ -20,6 +21,8 @@
  *   3. Project Settings (gear icon) > Script Properties. Add:
  *        GOOGLE_CLIENT_ID = the hub's Google sign-in key (the clientId in the hub feed's updates/config.js)
  *        MEMBERS_SHEET_ID = the ID of the "GSB2 Hub Members" sheet (the long part of its link)
+ *        FEED_URL         = the members' subscribe link, https://<site>/feed/<FEED_TOKEN>.ics (the same
+ *                           FEED_TOKEN as the website's secret); members only see events once this is set
  *   4. Choose the function "setup" and press Run. Google asks the hub account to allow the script to
  *      manage its calendars, read the member sheet and check Google sign-ins; that approval is the
  *      hub owner's to give.
@@ -71,6 +74,7 @@ function doPost(e) {
     else {
       const me = auth_(d.token);
       if (!me.ok) result = me;
+      else if (d.action === 'events') result = events_(me);
       else if (d.action === 'edit') result = editEvent_(d, me);
       else result = addEvent_({
         title: d.title, date: d.date, start: d.start, end: d.end,
@@ -87,6 +91,17 @@ function doPost(e) {
 function doGet() {
   return ContentService.createTextOutput(JSON.stringify({ ok: true, service: 'GSB2 hub add-an-event' }))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * For a signed-in member: the members' feed link. The page reads the events from the file beside it
+ * (the same address ending .json instead of .ics) and shows the link under Add To Calendar.
+ * FEED_URL is a Script Property: the subscribe link exactly as members use it, .../feed/<FEED_TOKEN>.ics
+ */
+function events_(me) {
+  const feed = String(PropertiesService.getScriptProperties().getProperty('FEED_URL') || '').trim();
+  if (!/^https:\/\/[^\s"'<>]+\/feed\/[A-Za-z0-9_-]{16,}\.ics$/.test(feed)) return { ok: false, error: 'not_set_up' };
+  return { ok: true, name: me.name, feed: feed };
 }
 
 // ---------------------------------------------------------------- sign-in and members

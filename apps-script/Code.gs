@@ -323,6 +323,64 @@ function editSeries_(ev, uid, title, times, location, link, details, name) {
   return { ok: true };
 }
 
+// ---------------------------------------------------------------- rebuild the website when the hub calendar changes
+/*
+ * GitHub's 5-minute schedule often runs late, so the script starts the website's rebuild itself
+ * whenever anything on GSB2 Hub Calendar changes (a member's add or edit, an auto-copy, or a lead
+ * editing in Google Calendar). The 5-minute schedule stays as a backup.
+ *
+ * Needs a GitHub key saved in Project Settings > Script Properties as GITHUB_TOKEN: a fine-grained
+ * token from the hub GitHub account, for the gscb2/calendar repository only, with Actions set to
+ * "Read and write". Without it nothing breaks; the site just waits for GitHub's own schedule.
+ * Turn on: choose setupRebuild and press Run (it also starts one rebuild as a test).
+ * When the key expires, make a new one and replace the value; nothing else changes.
+ */
+const GITHUB_REPO = 'gscb2/calendar';
+const GITHUB_WORKFLOW = 'deploy.yml';
+
+function setupRebuild() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'hubCalendarChanged')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('hubCalendarChanged').forUserCalendar(CALENDAR_ID).onEventUpdated().create();
+  const r = requestRebuild_();
+  Logger.log(r === 'started'
+    ? 'Done. The website now rebuilds whenever the hub calendar changes. A test rebuild has started.'
+    : 'The trigger is on, but the test rebuild did not start: ' + r);
+}
+
+function stopRebuild() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'hubCalendarChanged')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  Logger.log('The script no longer starts rebuilds; GitHub\'s own schedule still runs.');
+}
+
+/** Runs when anything on GSB2 Hub Calendar is added, changed or removed. */
+function hubCalendarChanged() {
+  const r = requestRebuild_();
+  if (r !== 'started' && r !== 'no key') console.warn('Rebuild not started: ' + r);
+}
+
+/** Asks GitHub to run the website's build now. GitHub drops an older run still in progress. */
+function requestRebuild_() {
+  const key = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (!key) return 'no key';
+  const res = UrlFetchApp.fetch(
+    'https://api.github.com/repos/' + GITHUB_REPO + '/actions/workflows/' + GITHUB_WORKFLOW + '/dispatches', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ ref: 'main' }),
+      headers: { Authorization: 'Bearer ' + key, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      muteHttpExceptions: true,
+    });
+  const code = res.getResponseCode();
+  if (code === 204) return 'started';
+  if (code === 401) return 'GitHub did not accept the key (expired or mistyped?)';
+  if (code === 403 || code === 404) return 'the key cannot run this repository\'s workflow (check it covers gscb2/calendar with Actions: Read and write)';
+  return 'GitHub answered ' + code;
+}
+
 // ---------------------------------------------------------------- auto-copy from the hub's main calendar
 /*
  * Whenever the main calendar changes (and every 15 minutes as a backup), its events are copied onto GSB2 Hub Calendar,

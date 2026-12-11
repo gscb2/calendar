@@ -454,6 +454,7 @@ function copyFromMainCalendar() {
     const full = !token;
     const n = { added: 0, adopted: 0, updated: 0, removed: 0, unchanged: 0, skipped: 0 };
     const seen = {};
+    let failed = 0;
     const masters = items.filter(s => !s.recurringEventId);   // whole events first, then one-date changes
     const overrides = items.filter(s => s.recurringEventId);
     masters.concat(overrides).forEach(s => {
@@ -462,11 +463,14 @@ function copyFromMainCalendar() {
         const r = s.recurringEventId ? copyOverride_(s) : copyOne_(s);
         n[r] = (n[r] || 0) + 1;
       } catch (err) {
+        failed++;
         Logger.log('Could not copy one event (' + (s.summary || s.id) + '): ' + err);
       }
     });
     if (full) n.removed += pruneCopies_(seen);
-    if (nextToken) props.setProperty(SYNC_TOKEN_KEY, nextToken);
+    // Keep the old bookmark if anything failed, so the next run tries those events again instead of skipping them.
+    if (nextToken && !failed) props.setProperty(SYNC_TOKEN_KEY, nextToken);
+    if (failed) n.failed = failed;
     return n;
   } finally {
     lock.releaseLock();
@@ -607,15 +611,18 @@ function copyOne_(s) {
   const mark = { gsb2Copy: '1', gsb2SrcId: s.id, gsb2Sig: JSON.stringify(sig) };
 
   if (!copy) {
-    Calendar.Events.insert({
+    const body = {
       summary: s.summary,
-      start: s.start, end: s.end, recurrence: s.recurrence,
+      start: s.start, end: s.end,
       location: s.location || (linkOf_(s) ? 'Online' : ''),
       description: describe_('', linkOf_(s), notesOf_(s), true, true),
-      transparency: s.transparency,
       reminders: { useDefault: true },
       extendedProperties: { private: mark },
-    }, CALENDAR_ID);
+    };
+    // Google rejects the whole event if a field is sent empty, so only send these when the original has them.
+    if (s.recurrence) body.recurrence = s.recurrence;
+    if (s.transparency) body.transparency = s.transparency;
+    Calendar.Events.insert(body, CALENDAR_ID);
     return 'added';
   }
 

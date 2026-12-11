@@ -12,12 +12,13 @@ those two accounts and gets the whole thing.
 | Piece | Where it lives | Who owns it |
 |---|---|---|
 | **GSB2 Hub Calendar**: the one source of truth | Google Calendar | Hub Google account |
+| **Auto-copy from the main calendar**: events on the hub account's own calendar are copied onto GSB2 Hub Calendar every 15 minutes | The same script (`apps-script/Code.gs`), on a 15-minute timer | Hub Google account |
 | **Add an event form**: members add events here, on the site itself | The page's own form, which sends entries to a small script (`apps-script/Code.gs`) running as a web app | Hub Google account |
 | **The website and the subscribe feed** | GitHub Pages, built by `.github/workflows/deploy.yml` | Hub GitHub account |
 
 How an event flows:
 
-1. A lead adds it in Google Calendar, or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
+1. A lead adds it in Google Calendar (on GSB2 Hub Calendar, or on the hub account's main calendar, from which it is copied within 15 minutes), or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
 2. Every 5 minutes (GitHub sometimes runs it a few minutes late), GitHub reads the calendar through its **secret iCal address**. It then rebuilds the page and the members' feed.
 3. The page and every subscribed calendar show the event within about an hour. Subscribed apps check every hour or so.
 
@@ -36,11 +37,24 @@ Anything else people should know.
 ```
 
 - **Location:** "Online" marks an event as online. Anything else counts as in person.
-- **Meeting links:** never put Google Meet, Zoom or Teams links in this calendar. The build strips them anyway, but keep them in the private invites.
+- **Meeting links:** a `Meeting link:` line, the event's own Google Meet link, or a Meet, Zoom or Teams link in the place or notes becomes a Join button on the site. Dial-in numbers and passcodes are stripped.
 - **Who can add and edit:** only active hub members. The site uses the same Google sign-in as the hub feed (gscb2.github.io). The script checks the sign-in with Google, then looks the email up in the "GSB2 Hub Members" sheet; only rows with Status Active get in. Someone added to the sheet can add events at once; someone removed or set to Alumni loses access within 10 minutes. Viewing the calendar and subscribing stay open to everyone.
 - **Form events:** events from the form get `Type: Member` and `Added by: <name>` automatically, using the member's name from the member sheet.
 - **Edits from the site:** each upcoming event has an Edit this event link. A signed-in member can change its title, date, times, place, meeting link or details. Only the fields they change are written, and the event gets an `Edited by: <name>` line (their name from the member sheet). For a repeating event, the form asks whether to change only that date (the default) or all dates. All dates changes the whole series, past and future dates included, and keeps its days. Changing the time of day for all dates needs the Google Calendar API added to the script (Services, +, Google Calendar API, Add); without it the site says that part isn't switched on, and everything else still works. Events that have ended can't be edited from the site.
-- **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh.
+- **Removing an event:** delete it in Google Calendar, and it disappears at the next refresh. For an event copied from the main calendar, delete or cancel the original there; deleting only the copy lasts until the original next changes.
+
+## Auto-copy from the hub's main calendar
+
+Leads often create hub events on the hub account's main calendar, where invites and RSVPs live. The script copies those onto GSB2 Hub Calendar, without guests, so members see them on the site.
+
+- **What copies:** events the hub account creates, and invites it has said Yes to (set `COPY_ACCEPTED_INVITES` near the top of the auto-copy section to `false` to copy only its own). Private events, declined or unanswered invites, and Google's automatic events (out of office, focus time, birthdays, events from Gmail) never copy.
+- **New copies** get `Type: Hub meeting`, the original's place, notes and meeting link. Change the Type line on the copy if it's something else; it stays as you set it.
+- **Changes follow:** when something changes on the main calendar (title, time, place, meeting link or notes), that part is written onto the copy. Anything else on the copy, including edits made from the site, stays as it is. A cancelled or declined event's copy is removed, and so is one date of a repeating event.
+- **Safe for everything else:** copies carry a hidden marker, and only marked copies are ever changed or removed. Events added on GSB2 Hub Calendar directly or by members are never touched.
+- **Events copied by hand earlier** are adopted the first time, not duplicated: an event on GSB2 Hub Calendar at exactly the same time (and repeating if the original repeats) is taken as its copy, with its title and notes kept.
+- **Timing:** up to 15 minutes to copy, then the site's next 5-minute rebuild.
+- **Turn on:** in the script project, Services (+) > Google Calendar API > Add. Then choose **setupAutoCopy**, press Run, and allow what Google asks. **Turn off:** choose **stopAutoCopy** and press Run; copies already made stay.
+- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run every 15 minutes, and Triggers shows the timer.
 
 ## Secrets and settings (GitHub repository > Settings)
 

@@ -16,6 +16,7 @@ those two accounts and gets the whole thing.
 | **Add an event form**: members add events here, on the site itself | The page's own form, which sends entries to a small script (`apps-script/Code.gs`) running as a web app | Hub Google account |
 | **The website and the subscribe feed** | GitHub Pages, built by `.github/workflows/deploy.yml` | Hub GitHub account |
 | **Instant rebuild**: the script starts the website's build whenever GSB2 Hub Calendar changes | The same script, using a GitHub key saved as `GITHUB_TOKEN` in its Script Properties | Hub Google account (key from the hub GitHub account) |
+| **Site icon**: a white calendar page with "GS" on Global Shapers blue, for browser tabs and phone home screens | `public/` (icon PNGs and `manifest.webmanifest`, copied into the site as they are by the build); redraw with `scripts/make-icon.py` | Hub GitHub account |
 
 How an event flows:
 

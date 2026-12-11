@@ -20,7 +20,7 @@ those two accounts and gets the whole thing.
 How an event flows:
 
 1. A lead adds it in Google Calendar (on GSB2 Hub Calendar, or on the hub account's main calendar, from which it is copied within a minute or so), or a member signs in with Google on the site and fills in its Add an event form. The script checks the sign-in against the hub member list and puts the event straight onto the calendar.
-2. Within a minute or so the script asks GitHub to rebuild, and GitHub reads the calendar through its **secret iCal address** and rebuilds the page and the members' feed. GitHub's own 5-minute schedule is a backup only: it often runs late or skips.
+2. Within seconds the script asks GitHub to rebuild (and once more about four minutes later, in case Google's calendar address or GitHub's publishing lagged), and GitHub reads the calendar through its **secret iCal address** and rebuilds the page and the members' feed. GitHub's own 5-minute schedule is a backup only: it often runs late or skips.
 3. The page shows the event once that rebuild finishes, usually within two or three minutes of the change (Actions > Run workflow rebuilds at once by hand). Subscribed calendars show it when the app next checks: the feed asks for every 15 minutes, which Apple Calendar follows, while Google Calendar checks on its own schedule, often every few hours.
 
 The calendar itself is **private**. Only people with the site link or the feed link can see the events. Search engines are told not to list the site.
@@ -55,7 +55,7 @@ Leads often create hub events on the hub account's main calendar, where invites 
 - **Events copied by hand earlier** are adopted the first time, not duplicated: an event on GSB2 Hub Calendar at exactly the same time (and repeating if the original repeats) is taken as its copy. Its title, place and notes stay as written; its dates follow the original.
 - **Timing:** a change on the main calendar is usually copied within a minute or so (a 15-minute timer catches anything Google's change notice misses), then shows at the site's next rebuild.
 - **Turn on:** in the script project, Services (+) > Google Calendar API > Add. Then choose **setupAutoCopy**, press Run, and allow what Google asks. **Turn off:** choose **stopAutoCopy** and press Run; copies already made stay.
-- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run after each change and every 15 minutes, and Triggers shows three: two "From calendar" (`copyFromMainCalendar`, `hubCalendarChanged`) and one time-based.
+- **Check it's running:** the script's Executions page lists a `copyFromMainCalendar` run after each change and every 15 minutes, and Triggers shows three: two "From calendar" (`copyFromMainCalendar`, `hubCalendarChanged`) and one time-based. For a few minutes after a change there is a fourth, a one-off `followUpRebuild`; it removes itself.
 - **If an event doesn't copy:** open that run on the Executions page. A "Could not copy one event" line says why. The script tries that event again on every run until it works, so fix the cause (or the event) and it catches up by itself.
 
 ## Secrets and settings (GitHub repository > Settings)

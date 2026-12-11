@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/updates/guard.js"></script>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -59,7 +60,7 @@ h1{font-weight:400;font-size:40px;color:#555;margin:4px 0 12px;line-height:1.2}
 .t-who{color:#555;background:#f2f2f2;border-color:#999}
 .t-warn{color:#b3261e;background:#fdecea;border-color:#d9534f}
 .empty{padding:30px 14px;color:#666;border:1px solid var(--line)}
-.dates{position:fixed;right:32px;bottom:18px;background:var(--gs);color:#fff;border:0;border-radius:28px;padding:12px 20px;font:inherit;font-weight:700;font-size:17px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;z-index:5}
+.dates[hidden]{display:none}.dates{position:fixed;right:32px;bottom:18px;background:var(--gs);color:#fff;border:0;border-radius:28px;padding:12px 20px;font:inherit;font-weight:700;font-size:17px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;z-index:5}
 .dmenu{position:fixed;right:32px;bottom:76px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:6px;z-index:6;min-width:200px}
 .dmenu button{display:block;width:100%;text-align:left;font:inherit;font-size:16px;background:none;border:0;padding:8px 12px;cursor:pointer;border-radius:4px}
 .dmenu button:hover{background:#f1f4f8}
@@ -115,6 +116,7 @@ form.mf textarea{min-height:70px}
 .msg{font-size:14px;margin-top:8px;min-height:1.3em}
 .msg.bad{color:#b3261e}
 .signin{padding:0 20px}.signin .mnote{padding:0;margin:0 0 10px}.gbtn{min-height:44px;margin:4px 0 6px}.linkbtn{padding:0;background:none;border:0;color:var(--link);font:inherit;text-decoration:underline;cursor:pointer}
+.who{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:flex-end;font-size:15px;color:var(--mut);margin:14px 0 0}
 /* links between the hub pages; same bar on the home page */
 .hubnav{border-bottom:1px solid var(--line);background:#fff}
 .hubnav .wrap{display:flex;flex-wrap:wrap;gap:2px;padding-left:4px}
@@ -136,6 +138,9 @@ form.mf textarea{min-height:70px}
     <img class="logo" src="data:image/png;base64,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" width="120" height="80" alt="Global Shapers Community Bengaluru II">
   </div>
 
+
+  <div id="app" hidden>
+  <p class="who"><span id="whoami"></span><button class="linkbtn" id="signout">Sign out</button></p>
   <div class="btns">
     <button class="btn" data-open="sub" aria-haspopup="dialog">Add To Calendar</button>
     <button class="btn add" data-open="add" aria-haspopup="dialog">+ Add an event</button>
@@ -144,29 +149,32 @@ form.mf textarea{min-height:70px}
   <div class="fpanel" id="fpanel" hidden></div>
 
   <div id="list" aria-live="polite"></div>
+  </div>
 
   <footer id="about">
-    <p>Last updated: <span id="upd"></span> · <span id="tot"></span> upcoming events · Layout based on <a href="https://blr.today/" target="_blank" rel="noopener">blr.today</a>, which is open source.</p>
-    <p>This page is for hub members. Please share the link only within the hub. The hub is part of the Global Shapers Community, an initiative of the World Economic Forum.</p>
+    <p id="stats" hidden>Last updated: <span id="upd"></span> · <span id="tot"></span> upcoming events</p>
+    <p>Layout based on <a href="https://blr.today/" target="_blank" rel="noopener">blr.today</a>, which is open source.</p>
+    <p>This page is for hub members, who sign in with Google to see it. The hub is part of the Global Shapers Community, an initiative of the World Economic Forum.</p>
     <details>
       <summary>For organisers: how this runs and how to hand it over</summary>
       <ul>
         <li>Events live in one Google Calendar owned by the hub's own Gmail account, not anyone's personal one. This page reads that calendar.</li>
         <li>Leads edit the calendar directly. Other members use the Add an event form, which puts the event straight onto the same calendar.</li>
-        <li>The calendar itself stays private. This page and the subscribe link are rebuilt from it every few minutes. Anyone with either link can read the events, including their meeting links, so keep anything private out of event details.</li>
+        <li>The calendar itself stays private. This page shows its events only to hub members who sign in, checked against the hub's member list. The subscribe link is rebuilt from it within minutes of a change, and anyone who has that link can read the events, including their meeting links, so keep anything private out of event details.</li>
         <li>When curatorship changes, the new team takes over the hub account and everything comes with it. The handover steps are in HANDOVER.md in the site's code.</li>
       </ul>
     </details>
   </footer>
 </main>
 
-<button class="dates" id="dates" aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Dates</button>
+<button class="dates" id="dates" hidden aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Dates</button>
 <div class="dmenu" id="dmenu" role="menu" hidden></div>
 <div id="layer"></div>
 
 <script>
 {
-const SEED=/*__EVENTS__*/[];
+// The page holds no events: they load after a hub member signs in (see load() below).
+let SEED=[];
 const CFG=/*__CONFIG__*/{};
 
 const KN={hub:"Hub meeting",project:"Project",gsc:"Global Shapers",member:"Added by a member"};
@@ -264,19 +272,12 @@ function openSub(){
 function hubTok(v){if(v!==undefined){v?sessionStorage.setItem("hubToken",v):sessionStorage.removeItem("hubToken");return v}
  const t=sessionStorage.getItem("hubToken")||"";const i=t&&tokInfo(t);return i&&i.exp*1000>Date.now()+60000?t:""}
 function tokInfo(t){try{const p=JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))));return{name:p.name||"",email:p.email||"",exp:Number(p.exp)||0}}catch(e){return null}}
-let gsiCb=null;
-function gsi(ready,signedIn){gsiCb=signedIn;
- const go=()=>{if(!window.google||!google.accounts){setTimeout(go,150);return}
-  if(!gsi.done){google.accounts.id.initialize({client_id:CFG.client,callback:r=>{hubTok(r.credential);gsiCb&&gsiCb()},auto_select:true,cancel_on_tap_outside:true,use_fedcm_for_prompt:true});gsi.done=1}
-  ready()};
- if(!document.getElementById("gsi-js")){const s=document.createElement("script");s.id="gsi-js";s.src="https://accounts.google.com/gsi/client";s.async=true;document.head.appendChild(s)}
- go()}
 function openAdd(ev){
  const ed=!!ev;
  const intro=ed?`<p class="mnote">Change anything below and save. The change goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here.</p>`
   :`<p class="mnote">Any hub member can add an event. It goes straight onto the hub calendar. Heads up: it can take a few minutes (up to about 10) to show up here, and subscribed calendars catch up when they next refresh.</p>`;
  const tok=hubTok(),who=tok&&tokInfo(tok);
- const body=CFG.add&&CFG.client?`<div class="signin" id="signin">${who?`<p class="mnote">Signed in as <strong>${esc(who.name||who.email)}</strong>. <button type="button" class="linkbtn" id="sout">Sign out</button></p>`:`<p class="mnote"><strong>Sign in to ${ed?"edit":"add"} events.</strong> Use the Google account you use for the hub. Only hub members can make changes; anyone can still view the calendar.</p><div id="gbtn" class="gbtn"></div><p class="msg bad" id="g-msg" role="status" aria-live="polite"></p>`}</div>
+ const body=CFG.add?`<div class="signin" id="signin">${who?`<p class="mnote">Signed in as <strong>${esc(who.name||who.email)}</strong>. <button type="button" class="linkbtn" id="sout">Sign out</button></p>`:`<p class="mnote"><strong>Your sign-in has run out.</strong> <button type="button" class="linkbtn" id="sin">Sign in again</button> to ${ed?"edit":"add"} events.</p>`}</div>
  <form class="mf" id="addf" novalidate${who?"":" hidden"}>
   ${ed&&ev.r?`<fieldset class="scope"><legend>This is a repeating event. Change:</legend><label><input type="radio" name="scope" value="one" checked> Only ${esc(MON[parse(ev.d).getMonth()].slice(0,3))} ${parse(ev.d).getDate()}</label><label><input type="radio" name="scope" value="all"> All dates</label></fieldset>`:""}
   <label for="f-title">What is the event?</label><input id="f-title" name="title" maxlength="120" placeholder="e.g. Hub social at Cubbon Park" required>
@@ -293,8 +294,8 @@ function openAdd(ev){
  :`<p class="mnote"><strong>The form isn't switched on yet.</strong> Ask a hub lead to add your event for now.</p>`;
  $("layer").innerHTML=`<div class="scrim" data-close></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="at"><div class="mhead"><span id="at">${ed?"Edit this event":"Add an event"}</span><button data-close aria-label="Close">×</button></div>${intro}${body}</div>`;
  document.querySelector(".mhead button").focus();
- if($("sout"))$("sout").onclick=()=>{hubTok("");try{google.accounts.id.disableAutoSelect()}catch(e){}openAdd(ev)};
- if(CFG.add&&CFG.client&&!who)gsi(()=>{google.accounts.id.renderButton($("gbtn"),{theme:"outline",size:"large",text:"signin_with",shape:"rectangular"})},()=>openAdd(ev));
+ if($("sout"))$("sout").onclick=signOut;
+ if($("sin"))$("sin").onclick=()=>reauth("signin");
  const f=$("addf");if(!f||!who)return;
  // In edit mode the form starts filled in with the event as the page knows it.
  const was=ed?{title:ev.t,date:ev.d,start:ev.s,end:ev.s?ev.e:"",format:ev.f==="online"?"Online":"In person",where:ev.w,link:ev.L||"",details:ev.n||""}:null;
@@ -319,11 +320,7 @@ function openAdd(ev){
   try{
    const t=hubTok();if(!t){openAdd(ev);return}
    const r=await fetch(CFG.add,{method:"POST",body:JSON.stringify({...body,token:t})}).then(x=>x.json());
-   if(!r.ok&&(r.error==="signin"||r.error==="not_member")){
-    if(r.error==="signin")hubTok("");
-    const msg=r.error==="signin"?"Your sign-in has run out. Please sign in again; nothing was saved.":`${r.email||"That account"} isn't on the hub member list. Ask a hub lead to add it, or sign in with another Google account. Nothing was saved.`;
-    if(r.error==="not_member"){hubTok("");try{google.accounts.id.disableAutoSelect()}catch(e){}}
-    openAdd(ev);if($("g-msg"))$("g-msg").textContent=msg;return}
+   if(!r.ok&&(r.error==="signin"||r.error==="not_member")){reauth(r.error,r.email);return}
    if(r.ok){if(ed)say("Saved! It can take a few minutes (up to about 10) to show up here.");else{f.querySelectorAll("input,textarea").forEach(i=>i.value="");say("Added! It can take a few minutes (up to about 10) to show up here.");}}
    else say({series_off:"Changing the time for all dates isn't switched on yet. Change the time for this date only, or ask a hub lead.",gone:"This event has changed in the calendar since this page was built. Reload the page in a few minutes and try again.",past:"This event has already ended, so it can't be edited here.",bad_request:"That didn't work. Reload the page and try again.",fields:"Please check the date and times.",link:"Please check the meeting link. It should start with https://",not_set_up:"The form isn't switched on yet. Ask a hub lead to add your event."}[r.error]||"That didn't work. Please try again.",true);
   }catch(err){say("Couldn't reach the hub calendar. Check your connection and try again.",true)}
@@ -347,8 +344,34 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pastbox"){past=e.target.checked;render()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeLayer();$("dmenu").hidden=true}});
-$("upd").textContent=CFG.built?(()=>{const[d,t]=CFG.built.split(" ");const x=parse(d);return `${x.getDate()} ${MON[x.getMonth()].slice(0,3)} ${x.getFullYear()}, ${t12(t)}`})():"";
-render();
+// Members only. /updates/guard.js (first in <head>) sends anyone without a live hub sign-in to the hub's shared
+// sign-in page and back here, so this page only ever runs signed in. The hub script checks the member list and
+// hands back the feed link, then the events load from the file beside the feed.
+function reauth(why,email){if(why==="not_member")try{sessionStorage.setItem("hubWhy",email||"")}catch(e){}
+ if(window.hubSignIn)hubSignIn(why);else location.replace("/signin/?next="+encodeURIComponent(location.pathname+location.search+location.hash))}
+function signOut(){SEED=[];CFG.feed="";$("list").innerHTML="";if(window.hubSignOut)hubSignOut();else{try{sessionStorage.clear()}catch(e){}location.replace("/signin/?out=1")}}
+async function load(){
+ const tok=hubTok();if(!tok){reauth("signin");return}
+ const who=tokInfo(tok);$("app").hidden=false;
+ $("whoami").textContent="Signed in as "+(who&&(who.name||who.email)||"a hub member");
+ if(!SEED.length)$("list").innerHTML=`<p class="empty">Loading events...</p>`;
+ let r;
+ try{r=await fetch(CFG.add,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"events",token:tok})}).then(x=>x.json())}
+ catch(e){$("list").innerHTML=`<p class="empty">Couldn't reach the hub. Check your connection and reload the page.</p>`;return}
+ if(!r.ok){
+  if(r.error==="signin"||r.error==="not_member"){reauth(r.error,r.email);return}
+  $("list").innerHTML=`<p class="empty">${r.error==="not_set_up"?"The calendar isn't switched on yet. A hub lead needs to finish its setup.":"Something went wrong on the hub's side. Please try again in a minute."}</p>`;return}
+ if(r.name)$("whoami").textContent="Signed in as "+r.name;
+ let data;
+ try{data=await fetch(r.feed.replace(/\.ics$/,".json"),{cache:"no-store"}).then(x=>{if(!x.ok)throw 0;return x.json()})}
+ catch(e){$("list").innerHTML=`<p class="empty">The events couldn't be loaded. Please reload the page in a minute.</p>`;return}
+ CFG.feed=r.feed;SEED=Array.isArray(data.events)?data.events:[];
+ if(data.built){const[d,t]=String(data.built).split(" ");const x=parse(d);$("upd").textContent=`${x.getDate()} ${MON[x.getMonth()].slice(0,3)} ${x.getFullYear()}, ${t12(t)}`}
+ $("dates").hidden=false;$("stats").hidden=false;render();
+}
+$("signout").onclick=signOut;
+if(!CFG.add){$("app").hidden=false;$("list").innerHTML=`<p class="empty">The calendar isn't switched on yet. A hub lead needs to finish its setup.</p>`}
+else load();
 }
 </script>
 </body>

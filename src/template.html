@@ -258,6 +258,9 @@ function openDrawer(id){
   </div></aside>`;
  document.querySelector(".x").focus();
 }
+// subWait: the hub script hasn't answered yet, so the subscribe link may still be on its way.
+let subWait=true;
+function subDone(){subWait=false;if($("subwait"))openSub()}
 function openSub(){
  const f=CFG.feed||"";const nm="GSB2 Hub Calendar";
  const wc=f.replace(/^https?:/,"webcal:");
@@ -265,6 +268,7 @@ function openSub(){
  $("layer").innerHTML=`<div class="scrim" data-close></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="mhead"><span id="mt">Add to Calendar</span><button data-close aria-label="Close">×</button></div>
   ${f?`<div class="mlist">${opts.map(([i,l,h])=>`<a class="opt" href="${esc(h)}" target="_blank" rel="noopener"${l==="iCal File"?" download":""}><span class="ic" aria-hidden="true">${i}</span>${l}</a>`).join("")}<button class="opt" id="cpy"><span class="ic" aria-hidden="true">⧉</span>Copy the calendar link</button></div>
   <p class="mnote" id="subnote">Subscribe once and every hub event shows up in your own calendar, with new ones added automatically. This link is for hub members, so please don't post it publicly.</p>`
+  :subWait?`<p class="mnote" id="subwait">Getting your subscribe link...</p>`
   :`<p class="mnote">Subscribing isn't switched on yet. Open any event and use Add to Google Calendar for now.</p>`}</div>`;
  document.querySelector(".mhead button").focus();
 }
@@ -357,20 +361,21 @@ async function load(){
  if(!SEED.length)$("list").innerHTML=`<p class="empty">Loading events...</p>`;
  let r;
  try{r=await fetch(CFG.add,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"events",token:tok})}).then(x=>x.json())}
- catch(e){$("list").innerHTML=`<p class="empty">Couldn't reach the hub. Check your connection and reload the page.</p>`;return}
- if(!r.ok){
+ catch(e){subDone();$("list").innerHTML=`<p class="empty">Couldn't reach the hub. Check your connection and reload the page.</p>`;return}
+ if(!r.ok){subDone();
   if(r.error==="signin"||r.error==="not_member"){reauth(r.error,r.email);return}
   $("list").innerHTML=`<p class="empty">${r.error==="not_set_up"?"The calendar isn't switched on yet. A hub lead needs to finish its setup.":"Something went wrong on the hub's side. Please try again in a minute."}</p>`;return}
  if(r.name)$("whoami").textContent="Signed in as "+r.name;
+ CFG.feed=r.feed;subDone();
  let data;
  try{data=await fetch(r.feed.replace(/\.ics$/,".json"),{cache:"no-store"}).then(x=>{if(!x.ok)throw 0;return x.json()})}
  catch(e){$("list").innerHTML=`<p class="empty">The events couldn't be loaded. Please reload the page in a minute.</p>`;return}
- CFG.feed=r.feed;SEED=Array.isArray(data.events)?data.events:[];
+ SEED=Array.isArray(data.events)?data.events:[];
  if(data.built){const[d,t]=String(data.built).split(" ");const x=parse(d);$("upd").textContent=`${x.getDate()} ${MON[x.getMonth()].slice(0,3)} ${x.getFullYear()}, ${t12(t)}`}
  $("dates").hidden=false;$("stats").hidden=false;render();
 }
 $("signout").onclick=signOut;
-if(!CFG.add){$("app").hidden=false;$("list").innerHTML=`<p class="empty">The calendar isn't switched on yet. A hub lead needs to finish its setup.</p>`}
+if(!CFG.add){subWait=false;$("app").hidden=false;$("list").innerHTML=`<p class="empty">The calendar isn't switched on yet. A hub lead needs to finish its setup.</p>`}
 else load();
 }
 </script>
